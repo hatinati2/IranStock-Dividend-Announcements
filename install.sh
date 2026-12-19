@@ -9,7 +9,7 @@ ENV_FILE="$BASE_DIR/.env"
 SERVICE_NAME="iranstock-dividend.service"
 SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME"
 
-if [[ "\${EUID}" -ne 0 ]]; then
+if [[ "${EUID}" -ne 0 ]]; then
   echo "این نصب‌کننده را با root اجرا کن:"
   echo "sudo bash install.sh"
   exit 1
@@ -30,23 +30,23 @@ echo "هیچ Nginx، Caddy، Apache، Reverse Proxy، SSL یا تنظیم فای
 echo
 
 read -r -p "پورت پنل [8090]: " APP_PORT
-APP_PORT="\${APP_PORT:-8090}"
+APP_PORT="${APP_PORT:-8090}"
 if [[ ! "$APP_PORT" =~ ^[0-9]{1,5}$ ]] || (( APP_PORT < 1024 || APP_PORT > 65535 )); then
   echo "پورت باید عددی بین 1024 تا 65535 باشد."
   exit 1
 fi
 
 read -r -p "مسیر پنل (بدون اسلش ابتدا و انتها) [dividend]: " PANEL_PATH
-PANEL_PATH="\${PANEL_PATH:-dividend}"
-PANEL_PATH="\${PANEL_PATH#/}"
-PANEL_PATH="\${PANEL_PATH%/}"
+PANEL_PATH="${PANEL_PATH:-dividend}"
+PANEL_PATH="${PANEL_PATH#/}"
+PANEL_PATH="${PANEL_PATH%/}"
 if [[ ! "$PANEL_PATH" =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]]; then
   echo "مسیر نامعتبر است. فقط حروف انگلیسی، عدد، خط تیره و زیرخط و / مجاز است."
   exit 1
 fi
 
 read -r -p "نام کاربری پنل [admin]: " ADMIN_USERNAME
-ADMIN_USERNAME="\${ADMIN_USERNAME:-admin}"
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 if [[ ! "$ADMIN_USERNAME" =~ ^[A-Za-z0-9_.-]{3,64}$ ]]; then
   echo "نام کاربری باید 3 تا 64 کاراکتر و شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد."
   exit 1
@@ -55,7 +55,7 @@ fi
 while true; do
   read -r -s -p "رمز عبور پنل (حداقل 10 کاراکتر): " ADMIN_PASSWORD
   echo
-  if (( \${#ADMIN_PASSWORD} < 10 )); then
+  if (( ${#ADMIN_PASSWORD} < 10 )); then
     echo "رمز عبور باید حداقل 10 کاراکتر باشد."
     continue
   fi
@@ -117,7 +117,7 @@ APP_PORT=$APP_PORT
 PANEL_PATH=$PANEL_PATH
 SECRET_KEY=$SECRET_KEY
 ADMIN_USERNAME=$ADMIN_USERNAME
-ADMIN_PASSWORD_HASH=$ADMIN_PASSWORD_HASH
+ADMIN_PASSWORD_HASH='$ADMIN_PASSWORD_HASH'
 DATA_DIR=$BASE_DIR/data
 DATABASE_PATH=$BASE_DIR/data/dividend.sqlite3
 
