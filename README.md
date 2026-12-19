@@ -69,7 +69,7 @@ Additional verified IDs can be entered in the panel as comma-separated numeric I
 
 ## Telegram and images
 
-The panel searches all issuers for configured filing types. It detects Codal image attachments where available; otherwise it renders the report PDF pages to images, applies the configured watermark and sends the pages to the Telegram channel in albums.
+The panel searches all issuers for configured filing types. It uses only an attachment endpoint that directly returns an image; images embedded in Codal HTML pages (which may be logos or interface assets) are ignored. Otherwise, it renders the report's PDF attachment pages to images, applies the configured watermark and sends the pages to the Telegram channel in albums. English/Latin watermark text is kept left-to-right and scaled to fit the image.
 
 The Telegram bot must be an administrator of the destination channel with permission to post messages.
 
@@ -86,9 +86,11 @@ The installation script downloads dedicated sing-box and Xray binaries into `/op
 
 Enter the proxy URL or share link in the Telegram proxy field. Leave it empty for a direct connection. For MTProxy, also enter API ID and API Hash. The API Hash field is masked and leaving it empty preserves the saved value. Use the panel's **آزمایش ارسال تصویر به تلگرام** action to test channel permissions, connectivity, and watermark rendering.
 
-## Initial baseline
+## Publication age filter and initial baseline
 
-On first startup, the most recent configured search pages are saved as a baseline without being posted. This avoids flooding the channel with old reports at initial installation. New disclosures discovered after that baseline are queued for delivery.
+Only notices published within the last 30 days are eligible for Telegram delivery by default. This filter handles both Jalali Codal timestamps and Gregorian TSETMC timestamps. Notices older than the cutoff, or without a verifiable publication timestamp, are stored as expired and never enter the send queue; existing pending notices that age out are also expired. Existing installations can change the cutoff by setting `MAX_REPORT_AGE_DAYS` in `/opt/iranstock-dividend/.env` (1–365; default 30).
+
+On first startup, the latest eligible notices are saved as a baseline without being posted. This avoids flooding the channel with reports that predate the initial baseline. New eligible disclosures discovered after that baseline are queued for delivery.
 
 ## Runtime commands
 
