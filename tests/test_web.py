@@ -49,14 +49,14 @@ class PanelWebTests(unittest.TestCase):
         cookie = response.headers.get("Set-Cookie", "")
         self.assertIn("iranstock_dividend_session=", cookie)
         self.assertIn("Path=/dividend-test", cookie)
-        self.assertNotIn("session=", cookie)
+        self.assertNotIn("; session=", cookie)
 
     def test_saving_telegram_channel_watermark_keeps_session_authenticated(self):
         self.client.post(
             "/dividend-test/login",
             data={"username": "paneladmin", "password": "test-password-123"},
         )
-        with self.client.session_transaction() as session:
+        with self.client.session_transaction(path="/dividend-test") as session:
             csrf = session["csrf"]
             self.assertTrue(session.get("authenticated"))
 
@@ -76,7 +76,7 @@ class PanelWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("تنظیمات ذخیره شد.".encode(), response.data)
         self.assertEqual(db.get_setting("watermark_text"), "https://t.me/sodtse")
-        with self.client.session_transaction() as session:
+        with self.client.session_transaction(path="/dividend-test") as session:
             self.assertTrue(session.get("authenticated"))
 
     def test_dashboard_redirects_when_not_authenticated(self):
