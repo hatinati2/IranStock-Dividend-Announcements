@@ -98,7 +98,10 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
         # Keep the whole watermark inside the image, including longer English text.
         while True:
             font = _font(font_size, rtl=has_arabic)
-            bbox = draw.textbbox((0, 0), text, font=font)
+            stroke_width = max(2, font_size // 10)
+            bbox = draw.textbbox(
+                (0, 0), text, font=font, stroke_width=stroke_width
+            )
             text_width = bbox[2] - bbox[0]
             text_height = bbox[3] - bbox[1]
             if text_width <= width - 2 * pad_x or font_size <= 9:
@@ -113,7 +116,16 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
             min(height, y + text_height + pad_y),
         )
         draw.rounded_rectangle(rect, radius=max(4, font_size // 3), fill=(0, 0, 0, 105))
-        draw.text((x, y - bbox[1]), text, font=font, fill=(255, 255, 255, 205))
+        # Bright gold fill with a thick near-black outline stays readable on
+        # both light paper backgrounds and dark/colored parts of the report.
+        draw.text(
+            (x, y - bbox[1]),
+            text,
+            font=font,
+            fill=(255, 215, 0, 255),
+            stroke_width=stroke_width,
+            stroke_fill=(8, 8, 8, 255),
+        )
         image = Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
 
     output = io.BytesIO()
