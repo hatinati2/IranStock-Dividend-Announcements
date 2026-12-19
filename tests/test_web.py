@@ -40,6 +40,34 @@ class PanelWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("اعلام زمان‌بندی پرداخت سود سهام".encode(), response.data)
 
+    def test_saving_telegram_channel_watermark_keeps_session_authenticated(self):
+        self.client.post(
+            "/dividend-test/login",
+            data={"username": "paneladmin", "password": "test-password-123"},
+        )
+        with self.client.session_transaction() as session:
+            csrf = session["csrf"]
+            self.assertTrue(session.get("authenticated"))
+
+        response = self.client.post(
+            "/dividend-test/settings",
+            data={
+                "csrf": csrf,
+                "telegram_channel_id": "@sodtse",
+                "letter_type_ids": "30,2225",
+                "poll_interval_seconds": "90",
+                "pages_per_type": "1",
+                "watermark_text": "https://t.me/sodtse",
+            },
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("تنظیمات ذخیره شد.".encode(), response.data)
+        self.assertEqual(db.get_setting("watermark_text"), "https://t.me/sodtse")
+        with self.client.session_transaction() as session:
+            self.assertTrue(session.get("authenticated"))
+
     def test_dashboard_redirects_when_not_authenticated(self):
         response = self.client.get("/dividend-test/")
         self.assertEqual(response.status_code, 302)
