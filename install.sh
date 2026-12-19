@@ -77,7 +77,7 @@ apt-get install -y --no-install-recommends git python3 python3-venv python3-pip 
 echo
 echo "[2/6] آماده‌سازی کاربر و پوشه مستقل..."
 if ! id iranstock >/dev/null 2>&1; then
-  useradd --system --create-home --home-dir "$BASE_DIR" --shell /usr/sbin/nologin iranstock
+  useradd --system --user-group --create-home --home-dir "$BASE_DIR" --shell /usr/sbin/nologin iranstock
 fi
 install -d -o iranstock -g iranstock -m 0750 "$BASE_DIR"
 
