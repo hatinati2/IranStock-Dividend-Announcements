@@ -4,11 +4,12 @@ import os
 import threading
 import time
 from datetime import datetime
+from urllib.parse import urlsplit
 
 import requests
 
 from . import db
-from .codal import CodalClient, CodalRateLimitError, parse_letter_type_ids
+from .codal import CODAL_SEARCH_URL, CodalClient, CodalRateLimitError, parse_letter_type_ids
 from .media import build_disclosure_images
 from .telegram import TelegramClient
 
@@ -110,6 +111,14 @@ def _poll_once(client: CodalClient) -> None:
             f"types={','.join(str(item) for item in types)} reports={len(reports)}; existing latest reports were not sent",
         )
     db.set_state("last_successful_poll", _now_text())
+    if client.last_success_url:
+        selected_host = urlsplit(client.last_success_url).netloc
+        db.set_state("codal_connection_method", selected_host)
+        db.log_event(
+            "INFO",
+            "codal_connection_method",
+            f"selected={selected_host}; attempted={';'.join(client.last_attempts)}",
+        )
     db.log_event(
         "INFO",
         "codal_poll_completed",
@@ -132,9 +141,8 @@ def worker_loop() -> None:
         session=session,
         min_request_interval=min_interval,
         default_cooldown_seconds=default_cooldown,
-        search_url=os.environ.get(
-            "CODAL_SEARCH_URL", "https://search.codal.ir/api/search/v2/q"
-        ),
+        search_url=os.environ.get("CODAL_SEARCH_URL", CODAL_SEARCH_URL),
+        search_urls=os.environ.get("CODAL_SEARCH_URLS", ""),
     )
     cooldown_until = float(db.get_state("codal_cooldown_until_epoch", 0) or 0)
 
@@ -160,7 +168,7 @@ def worker_loop() -> None:
             db.log_event(
                 "WARNING",
                 "codal_rate_limit",
-                f"http_status={exc.status_code} cooldown_seconds={exc.cooldown_seconds}",
+                f"http_status={exc.status_code} cooldown_seconds={exc.cooldown_seconds}; routes={';'.join(exc.attempted_routes)}",
             )
         except Exception as exc:
             db.set_state("codal_last_error", f"{type(exc).__name__}: {exc}"[:1000])
