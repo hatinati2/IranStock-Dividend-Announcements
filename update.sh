@@ -6,7 +6,7 @@ APP_DIR="$BASE_DIR/app"
 VENV_DIR="$BASE_DIR/venv"
 SERVICE_NAME="iranstock-dividend.service"
 
-if [[ "\${EUID}" -ne 0 ]]; then
+if [[ "${EUID}" -ne 0 ]]; then
   echo "اجرا با root لازم است: sudo bash update.sh"
   exit 1
 fi
