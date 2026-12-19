@@ -35,6 +35,7 @@ def initialize() -> None:
             CREATE TABLE IF NOT EXISTS disclosures (
                 tracing_no TEXT PRIMARY KEY,
                 letter_serial TEXT NOT NULL,
+                letter_type TEXT NOT NULL DEFAULT '30',
                 symbol TEXT NOT NULL,
                 company_name TEXT NOT NULL DEFAULT '',
                 title TEXT NOT NULL,
@@ -62,6 +63,13 @@ def initialize() -> None:
             );
             """
         )
+        columns = {
+            row["name"] for row in con.execute("PRAGMA table_info(disclosures)")
+        }
+        if "letter_type" not in columns:
+            con.execute(
+                "ALTER TABLE disclosures ADD COLUMN letter_type TEXT NOT NULL DEFAULT '30'"
+            )
         defaults = {
             "telegram_bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
             "telegram_channel_id": os.environ.get("TELEGRAM_CHANNEL_ID", "").strip(),
@@ -69,6 +77,8 @@ def initialize() -> None:
                 "WATERMARK_TEXT", "اعلام زمان‌بندی پرداخت سود سهام"
             ).strip(),
             "poll_interval_seconds": os.environ.get("POLL_INTERVAL_SECONDS", "90"),
+            "letter_type_ids": os.environ.get("CODAL_LETTER_TYPES", "30,2225").strip(),
+            "pages_per_type": os.environ.get("CODAL_PAGES_PER_TYPE", "1").strip(),
         }
         for key, value in defaults.items():
             con.execute(
@@ -95,6 +105,8 @@ def save_settings(values: dict[str, Any]) -> None:
         "telegram_channel_id",
         "watermark_text",
         "poll_interval_seconds",
+        "letter_type_ids",
+        "pages_per_type",
     }
     with connect() as con:
         for key, value in values.items():
@@ -148,13 +160,14 @@ def add_disclosure(report: dict[str, Any], *, baseline: bool = False) -> bool:
         cur = con.execute(
             """
             INSERT OR IGNORE INTO disclosures(
-                tracing_no, letter_serial, symbol, company_name, title,
+                tracing_no, letter_serial, letter_type, symbol, company_name, title,
                 published_at, report_url, pdf_url, attachment_url, status, created_at
-            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(report["tracing_no"]),
                 str(report["letter_serial"]),
+                str(report.get("letter_type", "30")),
                 str(report.get("symbol", "")),
                 str(report.get("company_name", "")),
                 str(report.get("title", "")),
