@@ -107,7 +107,7 @@ def _image_candidates(session: requests.Session, attachment_url: str) -> list[by
         html, content_type = _download(session, attachment_url, max_bytes=8 * 1024 * 1024)
     except Exception:
         return []
-    if content_type.startswith("image/") or html[:8] == b"\\x89PNG\\r\\n\\x1a\\n" or html[:3] == b"\\xff\\xd8\\xff":
+    if content_type.startswith("image/") or html[:8] == b"\x89PNG\r\n\x1a\n" or html[:3] == b"\xff\xd8\xff":
         return [html]
     if "html" not in content_type and not html.lstrip().startswith(b"<"):
         return []
