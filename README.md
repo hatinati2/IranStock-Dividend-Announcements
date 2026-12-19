@@ -16,7 +16,7 @@ On a Debian/Ubuntu VPS, the one-line interactive installer is:
 
     curl -fsSL https://raw.githubusercontent.com/hatinati2/IranStock-Dividend-Announcements/main/install.sh -o /tmp/install-iranstock-dividend.sh && sudo bash /tmp/install-iranstock-dividend.sh
 
-It downloads the installer to a temporary file (so its prompts remain attached to your terminal) and starts it with root privileges. The installer asks for the port, URL path, username, and password. It installs Git and Python prerequisites itself.
+It downloads the installer to a temporary file (so its prompts remain attached to your terminal) and starts it with root privileges. The installer asks for the port, URL path, username, and password. It installs Git, Python prerequisites, and isolated sing-box/Xray binaries for Telegram proxy connectivity.
 
 For a manual Git checkout instead:
 
