@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import os
+import threading
+import time
+from datetime import datetime
+
+import requests
+
+from . import db
+from .codal import CodalClient, CodalRateLimitError, parse_letter_type_ids
+from .media import build_disclosure_images
+from .telegram import TelegramClient
+
+_worker_thread: threading.Thread | None = None
+_worker_lock = threading.Lock()
+_stop_event = threading.Event()
+
+
+def _now_text() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _caption(report: dict[str, str]) -> str:
+    lines = [
+        "📢 اعلام زمان‌بندی پرداخت سود سهام",
+        f"نماد: {report.get('symbol') or 'نامشخص'}",
+    ]
+    if report.get("company_name"):
+        lines.append(f"شرکت: {report['company_name']}")
+    lines.extend(
+        [
+            f"زمان انتشار: {report.get('published_at') or 'نامشخص'}",
+            f"نوع اطلاعیه: {report.get('letter_type_label') or report.get('letter_type') or 'نامشخص'}",
+            f"عنوان: {report.get('title') or 'اطلاعیه جدید'}",
+            f"لینک کدال: {report.get('report_url') or ''}",
+        ]
+    )
+    return "\n".join(lines)[:1000]
+
+
+def _process_queue(session: requests.Session) -> None:
+    settings = db.get_settings()
+    token = settings.get("telegram_bot_token", "").strip()
+    channel = settings.get("telegram_channel_id", "").strip()
+    if not token or not channel:
+        return
+
+    telegram = TelegramClient(token, channel)
+    watermark = settings.get(
+        "watermark_text", "اعلام زمان‌بندی پرداخت سود سهام"
+    )
+    for report in db.get_pending(limit=5):
+        try:
+            images = build_disclosure_images(session, report, watermark)
+            telegram.send_images(images, _caption(report))
+            db.mark_sent(report["tracing_no"])
+            db.log_event(
+                "INFO",
+                "telegram_delivery_sent",
+                f"tracing_no={report['tracing_no']} symbol={report['symbol']} pages={len(images)}",
+            )
+        except Exception as exc:
+            db.mark_failed(report["tracing_no"], str(exc))
+            db.log_event(
+                "ERROR",
+                "telegram_delivery_failed",
+                f"tracing_no={report['tracing_no']} symbol={report['symbol']} error={type(exc).__name__}: {exc}",
+            )
+
+
+def _poll_once(client: CodalClient) -> None:
+    settings = db.get_settings()
+    types = parse_letter_type_ids(settings.get("letter_type_ids", "30,2225"))
+    try:
+        pages_per_type = max(1, min(20, int(settings.get("pages_per_type", "1") or 1)))
+    except ValueError:
+        pages_per_type = 1
+
+    reports = client.search_configured_types(types, pages_per_type=pages_per_type)
+    baseline_complete = bool(db.get_state("baseline_complete", False))
+    added = 0
+    for report in reports:
+        if db.add_disclosure(report, baseline=not baseline_complete):
+            added += 1
+    if not baseline_complete:
+        db.set_state("baseline_complete", True)
+        db.log_event(
+            "INFO",
+            "initial_baseline_created",
+            f"types={','.join(str(item) for item in types)} reports={len(reports)}; existing latest reports were not sent",
+        )
+    db.set_state("last_successful_poll", _now_text())
+    db.log_event(
+        "INFO",
+        "codal_poll_completed",
+        f"types={','.join(str(item) for item in types)} reports_seen={len(reports)} new_reports={added}",
+    )
+
+
+def worker_loop() -> None:
+    db.initialize()
+    session = requests.Session()
+    client = CodalClient(session=session)
+    cooldown_until = float(db.get_state("codal_cooldown_until_epoch", 0) or 0)
+
+    while not _stop_event.is_set():
+        started = time.monotonic()
+        settings = db.get_settings()
+        try:
+            if cooldown_until > time.time():
+                remaining = max(1, int(cooldown_until - time.time()))
+                db.set_state("codal_last_error", f"HTTP 429 cooldown; {remaining}s remaining")
+                db.log_event("WARNING", "codal_cooldown_active", f"remaining_seconds={remaining}")
+            else:
+                _poll_once(client)
+                cooldown_until = 0
+                db.set_state("codal_cooldown_until_epoch", 0)
+                db.set_state("codal_last_error", "")
+        except CodalRateLimitError as exc:
+            cooldown_until = time.time() + exc.cooldown_seconds
+            db.set_state("codal_cooldown_until_epoch", cooldown_until)
+            db.set_state(
+                "codal_last_error",
+                f"HTTP {exc.status_code}; cooldown {exc.cooldown_seconds}s",
+            )
+            db.log_event(
+                "WARNING",
+                "codal_rate_limit",
+                f"http_status={exc.status_code} cooldown_seconds={exc.cooldown_seconds}",
+            )
+        except Exception as exc:
+            db.set_state("codal_last_error", f"{type(exc).__name__}: {exc}"[:1000])
+            db.log_event("ERROR", "codal_poll_failed", f"{type(exc).__name__}: {exc}")
+
+        try:
+            _process_queue(session)
+        except Exception as exc:
+            db.log_event("ERROR", "queue_processing_failed", f"{type(exc).__name__}: {exc}")
+
+        try:
+            interval = max(30, min(3600, int(settings.get("poll_interval_seconds", "90") or 90)))
+        except ValueError:
+            interval = 90
+        elapsed = time.monotonic() - started
+        _stop_event.wait(max(5, interval - elapsed))
+
+
+def start_worker() -> None:
+    global _worker_thread
+    with _worker_lock:
+        if _worker_thread and _worker_thread.is_alive():
+            return
+        _stop_event.clear()
+        _worker_thread = threading.Thread(
+            target=worker_loop,
+            name="dividend-codal-worker",
+            daemon=True,
+        )
+        _worker_thread.start()
+
+
+def stop_worker() -> None:
+    _stop_event.set()
