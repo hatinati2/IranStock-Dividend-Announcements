@@ -33,6 +33,14 @@ if [[ ! -x "$BASE_DIR/bin/sing-box" || ! -x "$BASE_DIR/bin/xray" ]]; then
   bash "$APP_DIR/install_proxy_engines.sh"
 fi
 
+# Add TSETMC fallback settings without overwriting existing server choices.
+for entry in "CODAL_TSETMC_TOP=1000" "CODAL_TSETMC_SYMBOL_FALLBACK_LIMIT=10"; do
+  key="${entry%%=*}"
+  if ! grep -qE "^${key}=" "$BASE_DIR/.env"; then
+    printf '%s\n' "$entry" >> "$BASE_DIR/.env"
+  fi
+done
+
 # Add isolated engine paths without replacing any existing custom setting.
 for entry in "SING_BOX_PATH=$BASE_DIR/bin/sing-box" "XRAY_PATH=$BASE_DIR/bin/xray"; do
   key="${entry%%=*}"
