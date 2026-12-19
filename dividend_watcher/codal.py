@@ -353,7 +353,9 @@ class CodalClient:
                     break
         return sorted(results.values(), key=lambda item: item.get("published_at", ""), reverse=True)
 
-    def _attachment_url(self, tracing_no: str, main_table_row_id: Any) -> str:
+    def _attachment_url(
+        self, tracing_no: str, main_table_row_id: Any, title: str = ""
+    ) -> str:
         metadata: list[dict[str, Any]] = []
         if tracing_no:
             try:
@@ -373,6 +375,7 @@ class CodalClient:
                 metadata = []
         if not metadata or not tracing_no:
             return ""
+
         supported = {"pdf", "png", "jpg", "jpeg", "webp", "bmp"}
         attachments = [
             item for item in metadata
@@ -380,10 +383,30 @@ class CodalClient:
         ]
         if not attachments:
             return ""
-        attachments.sort(key=lambda item: (
-            str(field(item, "fileExtension", default="")).lower() != "pdf",
-            int(field(item, "rowOrder", "RowOrder", default=999999) or 999999),
-        ))
+
+        title_normalized = _normalise_persian_title(title)
+        title_terms = [
+            token for token in (
+                "زمانبندی", "پرداخت", "سود", "سهام", "سنوات", "تقسیم", "آگهی", "اطلاعیه"
+            )
+            if token in title_normalized
+        ]
+
+        def attachment_rank(item: dict[str, Any]) -> tuple[int, bool, int, str]:
+            filename = str(field(item, "fileName", "FileName", "filename", default="") or "")
+            normalized_name = _normalise_persian_title(filename)
+            score = sum(3 for token in title_terms if token in normalized_name)
+            lowered_name = filename.casefold()
+            if any(token in lowered_name for token in ("logo", "icon", "banner", "captcha", "favicon")):
+                score -= 100
+            extension = str(field(item, "fileExtension", "FileExtension", default="")).lower().lstrip(".")
+            try:
+                row_order = int(field(item, "rowOrder", "RowOrder", default=999999) or 999999)
+            except (TypeError, ValueError):
+                row_order = 999999
+            return (-score, extension != "pdf", row_order, filename)
+
+        attachments.sort(key=attachment_rank)
         row_order = field(attachments[0], "rowOrder", "RowOrder", default=None)
         if row_order is None:
             return ""
@@ -408,7 +431,7 @@ class CodalClient:
         published_at = str(
             field(item, "publishDateTime_Gregorian", "sentDateTime_Gregorian", default="") or ""
         ).strip()
-        pdf_url = self._attachment_url(tracing_no, main_table_row_id)
+        pdf_url = self._attachment_url(tracing_no, main_table_row_id, title)
         return {
             "tracing_no": tracing_no,
             # TSETMC prepared data omits Codal LetterSerial; tracingNo is the stable local reference.
