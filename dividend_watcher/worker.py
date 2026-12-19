@@ -89,7 +89,7 @@ def _process_queue(session: requests.Session) -> None:
         telegram.close()
 
 
-def _poll_once(client: CodalClient) -> None:
+def _poll_once(client: CodalClient, *, skip_primary: bool = False) -> None:
     settings = db.get_settings()
     types = parse_letter_type_ids(settings.get("letter_type_ids", "30,2225"))
     try:
@@ -97,7 +97,12 @@ def _poll_once(client: CodalClient) -> None:
     except ValueError:
         pages_per_type = 1
 
-    reports = client.search_configured_types(types, pages_per_type=pages_per_type)
+    reports = client.search_configured_types(
+        types,
+        pages_per_type=pages_per_type,
+        skip_primary=skip_primary,
+        known_symbols=db.get_known_symbols(limit=30),
+    )
     baseline_complete = bool(db.get_state("baseline_complete", False))
     added = 0
     for report in reports:
@@ -112,12 +117,11 @@ def _poll_once(client: CodalClient) -> None:
         )
     db.set_state("last_successful_poll", _now_text())
     if client.last_success_url:
-        selected_host = urlsplit(client.last_success_url).netloc
-        db.set_state("codal_connection_method", selected_host)
+        db.set_state("codal_connection_method", client.last_source_label)
         db.log_event(
             "INFO",
             "codal_connection_method",
-            f"selected={selected_host}; attempted={';'.join(client.last_attempts)}",
+            f"selected={client.last_source}; url={client.last_success_url}; attempted={';'.join(client.last_attempts)}",
         )
     db.log_event(
         "INFO",
@@ -142,7 +146,8 @@ def worker_loop() -> None:
         min_request_interval=min_interval,
         default_cooldown_seconds=default_cooldown,
         search_url=os.environ.get("CODAL_SEARCH_URL", CODAL_SEARCH_URL),
-        search_urls=os.environ.get("CODAL_SEARCH_URLS", ""),
+        tsetmc_top=int(os.environ.get("CODAL_TSETMC_TOP", "1000") or 1000),
+        symbol_fallback_limit=int(os.environ.get("CODAL_TSETMC_SYMBOL_FALLBACK_LIMIT", "10") or 10),
     )
     cooldown_until = float(db.get_state("codal_cooldown_until_epoch", 0) or 0)
 
@@ -150,20 +155,35 @@ def worker_loop() -> None:
         started = time.monotonic()
         settings = db.get_settings()
         try:
-            if cooldown_until > time.time():
+            skip_primary = cooldown_until > time.time()
+            if skip_primary:
                 remaining = max(1, int(cooldown_until - time.time()))
-                db.set_state("codal_last_error", f"HTTP 429 cooldown; {remaining}s remaining")
-            else:
-                _poll_once(client)
+                db.set_state(
+                    "codal_last_error",
+                    f"اتصال مستقیم کدال در محدودیت است؛ مسیر جایگزین فعال است ({remaining}s)",
+                )
+            _poll_once(client, skip_primary=skip_primary)
+
+            if client.primary_cooldown_seconds:
+                cooldown_until = time.time() + client.primary_cooldown_seconds
+                db.set_state("codal_cooldown_until_epoch", cooldown_until)
+            elif client.last_source == "codal-direct":
                 cooldown_until = 0
                 db.set_state("codal_cooldown_until_epoch", 0)
+
+            if client.last_source == "codal-direct":
                 db.set_state("codal_last_error", "")
+            else:
+                db.set_state(
+                    "codal_last_error",
+                    f"اتصال موفق از مسیر جایگزین: {client.last_source_label}",
+                )
         except CodalRateLimitError as exc:
             cooldown_until = time.time() + exc.cooldown_seconds
             db.set_state("codal_cooldown_until_epoch", cooldown_until)
             db.set_state(
                 "codal_last_error",
-                f"HTTP {exc.status_code}; cooldown {exc.cooldown_seconds}s",
+                f"HTTP {exc.status_code}; cooldown {exc.cooldown_seconds}s؛ مسیرهای جایگزین هم ناموفق بودند",
             )
             db.log_event(
                 "WARNING",
