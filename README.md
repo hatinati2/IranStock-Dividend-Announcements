@@ -1,55 +1,57 @@
 # IranStock Dividend Announcements
 
-Standalone Codal dividend-payment disclosure watcher. This repository is intentionally independent from IranStock-Watcher.
+Standalone dividend-schedule monitoring panel and Telegram publisher. This repository is independent from IranStock-Watcher.
 
-## Scope
+## Important deployment requirement
 
-- Monitors Codal issuer filings across configurable LetterType IDs.
-- Default types:
-  - 30: ن-۱۳، زمان‌بندی پرداخت سود
-  - 2225: زمان‌بندی پرداخت سود سنوات گذشته
-- Additional types can be configured without changing application code. Only add types after checking that they carry dividend-payment timing information; AGM decision types may report the dividend amount without specifying the payment timetable.
-- Downloads Codal attachments/PDFs, renders PDF pages to images, applies a channel watermark, and sends photos to a Telegram channel.
-- Deduplicates by TracingNo, retains publication/collection/send times, and retries failed sends.
-- Uses a separate SQLite database and service configuration.
+The panel is served directly over HTTP on the server IP and the port/path entered during installation:
 
-## Configuration
+    http://SERVER-IP:PORT/PATH/
 
-Copy .env.example to .env and set Telegram credentials and channel ID.
+It uses one Gunicorn process listening directly on 0.0.0.0. There is no Nginx, Caddy, Apache, reverse proxy, TLS/SSL termination, Certbot, domain requirement, or firewall configuration in the installer.
 
-Important settings:
+## Interactive installation
 
-- CODAL_LETTER_TYPES=30,2225 — comma-separated Codal LetterType IDs.
-- CODAL_PAGES_PER_TYPE=1 — newest pages to inspect for each selected type during a scan.
-- POLL_INTERVAL_SECONDS=90
-- WATERMARK_TEXT — the watermark text printed on each image.
+On a Debian/Ubuntu VPS:
 
-The same settings are persisted in the separate database so a web settings page can later update them without touching the old project.
+    git clone https://github.com/hatinati2/IranStock-Dividend-Announcements.git
+    cd IranStock-Dividend-Announcements
+    sudo bash install.sh
 
-## Codal type notes
+The installer asks for:
+- HTTP port
+- URL path
+- Panel username
+- Panel password (hidden input and confirmation)
 
-Current default selection is deliberately narrow:
+It stores a password hash rather than the plain password. It creates a separate systemd service, /opt/iranstock-dividend application/data directory, and SQLite database. It does not modify the existing IranStock-Watcher project or service.
 
-| LetterType | Codal type | Purpose |
-|---:|---|---|
-| 30 | ن-۱۳ | Dividend payment schedule |
-| 2225 | زمان‌بندی پرداخت سود سنوات گذشته | Older-year dividend payment schedule |
+The install script does not add firewall rules or install/configure any reverse proxy. The panel binds to 0.0.0.0 so it can be reached directly by the VPS IP and selected port.
 
-The code accepts additional IDs as a comma-separated list. It does not silently include all AGM types because those may describe the dividend resolution/amount rather than the payment date.
+## Update
 
-## Development
+    sudo bash /opt/iranstock-dividend/app/update.sh
 
-Python 3.11+ is recommended.
+The update script preserves the independent .env file and SQLite database. It restarts the dividend service only if it was active before the update.
 
-    python -m venv .venv
-    . .venv/bin/activate
-    pip install -r requirements.txt
-    python -m unittest discover -s tests -v
+## Codal types
 
-This initial repository layer contains the Codal client, SQLite persistence, PDF/image processing, watermarking, and Telegram photo delivery modules. The web panel, polling worker, deployment units, and end-to-end integration are still to be completed and tested before production use.
+- 30: ن-۱۳ — زمان‌بندی پرداخت سود
+- 2225: زمان‌بندی پرداخت سود سنوات گذشته
 
-## Safety and operational notes
+Additional verified IDs can be entered in the panel as comma-separated numeric IDs.
 
-- Do not commit .env, Telegram bot tokens, database files, or downloaded reports.
-- Keep Codal request spacing conservative; HTTP 429 cooldowns must be respected.
-- Verify the correct LetterType IDs against Codal's categories before adding them to production monitoring.
+## Telegram and images
+
+The panel searches all issuers for configured filing types. It detects Codal image attachments where available; otherwise it renders the report PDF pages to images, applies the configured watermark and sends the pages to the Telegram channel in albums.
+
+The Telegram bot must be an administrator of the destination channel with permission to post messages.
+
+## Initial baseline
+
+On first startup, the most recent configured search pages are saved as a baseline without being posted. This avoids flooding the channel with old reports at initial installation. New disclosures discovered after that baseline are queued for delivery.
+
+## Runtime commands
+
+    systemctl status iranstock-dividend.service
+    journalctl -u iranstock-dividend.service -f
