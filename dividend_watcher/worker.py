@@ -171,13 +171,8 @@ def worker_loop() -> None:
                 cooldown_until = 0
                 db.set_state("codal_cooldown_until_epoch", 0)
 
-            if client.last_source == "codal-direct":
-                db.set_state("codal_last_error", "")
-            else:
-                db.set_state(
-                    "codal_last_error",
-                    f"اتصال موفق از مسیر جایگزین: {client.last_source_label}",
-                )
+            # The successful route is shown separately in the dashboard; keep the error slot clear.
+            db.set_state("codal_last_error", "")
         except CodalRateLimitError as exc:
             cooldown_until = time.time() + exc.cooldown_seconds
             db.set_state("codal_cooldown_until_epoch", cooldown_until)
