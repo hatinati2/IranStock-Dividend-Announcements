@@ -75,6 +75,16 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(output.format, "JPEG")
             self.assertEqual(output.size, (480, 640))
 
+    def test_watermark_uses_high_contrast_gold_text(self):
+        result = apply_watermark(sample_png(), "DIVIDEND NOTICE")
+        with Image.open(io.BytesIO(result)) as output:
+            pixels = list(output.convert("RGB").getdata())
+        gold_pixels = sum(
+            1 for red, green, blue in pixels
+            if red > 220 and green > 150 and blue < 100
+        )
+        self.assertGreater(gold_pixels, 20)
+
 
 if __name__ == "__main__":
     unittest.main()
