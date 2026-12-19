@@ -114,6 +114,10 @@ def normalize_report(
     report: dict[str, Any],
     requested_letter_type: int,
 ) -> dict[str, str] | None:
+    title = str(field(report, "Title", "title", default="اطلاعیه مرتبط با سود سهام") or "").strip()
+    if _is_resubmission_title(title):
+        return None
+
     raw_type = str(field(report, "LetterType", "letterType", default="") or "").strip()
     if raw_type.isdigit() and int(raw_type) != int(requested_letter_type):
         return None
@@ -164,7 +168,7 @@ def normalize_report(
         ),
         "symbol": str(field(report, "Symbol", "symbol", default="") or "").strip(),
         "company_name": str(field(report, "CompanyName", "company", default="") or "").strip(),
-        "title": str(field(report, "Title", "title", default="اطلاعیه مرتبط با سود سهام") or "").strip(),
+        "title": title,
         "published_at": str(
             field(report, "PublishDateTime", "SentDateTime", "publishDateTime_Gregorian", default="") or ""
         ).strip(),
@@ -199,10 +203,21 @@ def _normalise_persian_title(value: Any) -> str:
     )
 
 
+def _is_resubmission_title(title: Any) -> bool:
+    """Return True for notices explicitly marked as resubmissions/re-sends."""
+    normalized = _normalise_persian_title(title)
+    return any(marker in normalized for marker in (
+        "ارسالمجدد",
+        "مجدداًارسال",
+        "مجددارسال",
+        "ارسالتکراری",
+    ))
+
+
 def classify_tsetmc_dividend_type(title: Any) -> int | None:
     """Map TSETMC's title-only Codal feed to the supported dividend notice types."""
     normalized = _normalise_persian_title(title)
-    if not normalized:
+    if not normalized or _is_resubmission_title(title):
         return None
     if "پرداختسود" not in normalized and "زمانبندیپرداختسود" not in normalized:
         return None
@@ -377,10 +392,32 @@ class CodalClient:
             return ""
 
         supported = {"pdf", "png", "jpg", "jpeg", "webp", "bmp"}
-        attachments = [
-            item for item in metadata
-            if str(field(item, "fileExtension", "FileExtension", default="")).lower().lstrip(".") in supported
-        ]
+
+        def attachment_details(item: dict[str, Any]) -> tuple[str, str]:
+            filename = str(field(
+                item,
+                "fileName", "FileName", "filename", "fileDescription", "FileDescription",
+                "description", "Description", "attachmentName", "AttachmentName", "name", "Name",
+                default="",
+            ) or "").strip()
+            raw_extension = str(field(
+                item,
+                "fileExtension", "FileExtension", "extension", "Extension",
+                "contentType", "ContentType", "mimeType", "MimeType",
+                default="",
+            ) or "").strip().lower()
+            extension = raw_extension.rsplit("/", 1)[-1].split(";", 1)[0].lstrip(".")
+            if extension not in supported and "." in filename:
+                filename_extension = filename.rsplit(".", 1)[-1].strip().lower().lstrip(".")
+                if filename_extension in supported:
+                    extension = filename_extension
+            return filename, extension
+
+        attachments = []
+        for item in metadata:
+            filename, extension = attachment_details(item)
+            if extension in supported:
+                attachments.append((item, filename, extension))
         if not attachments:
             return ""
 
@@ -392,22 +429,25 @@ class CodalClient:
             if token in title_normalized
         ]
 
-        def attachment_rank(item: dict[str, Any]) -> tuple[int, bool, int, str]:
-            filename = str(field(item, "fileName", "FileName", "filename", "fileDescription", "FileDescription", "description", default="") or "")
+        def attachment_rank(entry: tuple[dict[str, Any], str, str]) -> tuple[bool, bool, int, int, str]:
+            item, filename, extension = entry
             normalized_name = _normalise_persian_title(filename)
             score = sum(3 for token in title_terms if token in normalized_name)
             lowered_name = filename.casefold()
-            if any(token in lowered_name for token in ("logo", "icon", "banner", "captcha", "favicon")):
-                score -= 100
-            extension = str(field(item, "fileExtension", "FileExtension", default="")).lower().lstrip(".")
+            is_ui_asset = any(
+                token in lowered_name
+                for token in ("logo", "icon", "banner", "captcha", "favicon")
+            )
             try:
                 row_order = int(field(item, "rowOrder", "RowOrder", default=999999) or 999999)
             except (TypeError, ValueError):
                 row_order = 999999
-            return (-score, extension != "pdf", row_order, filename)
+            # A PDF always outranks an image, even when the image filename
+            # happens to share more words with the notice title.
+            return (extension != "pdf", is_ui_asset, -score, row_order, filename.casefold())
 
         attachments.sort(key=attachment_rank)
-        row_order = field(attachments[0], "rowOrder", "RowOrder", default=None)
+        row_order = field(attachments[0][0], "rowOrder", "RowOrder", default=None)
         if row_order is None:
             return ""
         return (
