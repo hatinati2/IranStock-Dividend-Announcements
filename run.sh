@@ -17,7 +17,7 @@ set +a
 
 cd "$APP_ROOT"
 exec "$BASE_DIR/venv/bin/gunicorn" \
-  --bind "\${APP_HOST:-0.0.0.0}:\${APP_PORT:-8090}" \
+  --bind "${APP_HOST:-0.0.0.0}:${APP_PORT:-8090}" \
   --workers 1 \
   --threads 4 \
   --timeout 180 \
