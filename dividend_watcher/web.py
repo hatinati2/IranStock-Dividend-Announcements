@@ -38,17 +38,18 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
     db.initialize()
     application = Flask(__name__, template_folder="../templates")
     application.secret_key = os.environ.get("SECRET_KEY") or secrets.token_urlsafe(48)
+    prefix = _panel_path()
     application.config.update(
+        SESSION_COOKIE_NAME="iranstock_dividend_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=False,
-        SESSION_COOKIE_PATH="/",
+        SESSION_COOKIE_PATH=prefix or "/",
         PERMANENT_SESSION_LIFETIME=timedelta(days=30),
         SESSION_REFRESH_EACH_REQUEST=True,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
     )
 
-    prefix = _panel_path()
     panel = Blueprint("panel", __name__, url_prefix=prefix or None)
 
     def authenticated(view):
