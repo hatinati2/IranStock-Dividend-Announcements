@@ -69,7 +69,7 @@ Additional verified IDs can be entered in the panel as comma-separated numeric I
 
 ## Telegram and images
 
-The panel searches all issuers for configured filing types. It uses only an attachment endpoint that directly returns an image; images embedded in Codal HTML pages (which may be logos or interface assets) are ignored. Otherwise, it renders the report's PDF attachment pages to images, applies the configured watermark and sends the pages to the Telegram channel in albums. English/Latin watermark text is kept left-to-right and scaled to fit the image.
+The panel searches all issuers for configured filing types. Notices explicitly marked as resubmissions (for example, titles containing «ارسال مجدد» or «ارسال تکراری») are excluded from both direct Codal and TSETMC feeds. When several attachments are available, a PDF is preferred over image files, with descriptive filename matching used to choose between candidates of the same kind. Downloaded files are checked for a real PDF signature before rendering; HTML/error pages are not treated as PDFs. Direct image attachments are used only when they actually return image bytes; images embedded in Codal HTML pages (which may be logos or interface assets) are ignored. The report's PDF pages are rendered to images, watermarked and sent to the Telegram channel in albums. English/Latin watermark text is kept left-to-right and scaled to fit the image.
 
 The Telegram bot must be an administrator of the destination channel with permission to post messages.
 
