@@ -145,8 +145,8 @@ class TelegramClient:
                 request_retries=1,
                 connection_retries=1,
             )
-            await client.start(bot_token=self.bot_token)
             try:
+                await client.start(bot_token=self.bot_token)
                 await operation(client)
             finally:
                 await client.disconnect()
