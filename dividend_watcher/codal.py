@@ -22,9 +22,15 @@ LETTER_TYPE_LABELS = {
 
 
 class CodalRateLimitError(RuntimeError):
-    def __init__(self, cooldown_seconds: int, status_code: int = 429):
+    def __init__(
+        self,
+        cooldown_seconds: int,
+        status_code: int = 429,
+        attempted_routes: list[str] | None = None,
+    ):
         self.cooldown_seconds = max(60, int(cooldown_seconds))
         self.status_code = status_code
+        self.attempted_routes = attempted_routes or []
         super().__init__(f"Codal rate limited the request; cooldown={self.cooldown_seconds}s")
 
 
@@ -168,8 +174,39 @@ def normalize_report(
     }
 
 
+class CodalConnectionError(RuntimeError):
+    """Raised when every configured Codal connection route has failed."""
+
+
+DEFAULT_CODAL_SEARCH_URLS = (
+    CODAL_SEARCH_URL,
+    "https://www.codal.ir/api/search/v2/q",
+    "https://codal.ir/api/search/v2/q",
+)
+
+
+def _normalise_search_urls(primary: str | None, alternates: Any = None) -> tuple[str, ...]:
+    candidates: list[str] = []
+    if primary and str(primary).strip():
+        candidates.append(str(primary).strip())
+
+    if alternates is None or (isinstance(alternates, str) and alternates.strip() == ""):
+        candidates.extend(DEFAULT_CODAL_SEARCH_URLS)
+    elif isinstance(alternates, (tuple, list, set)):
+        candidates.extend(str(item).strip() for item in alternates if str(item).strip())
+    else:
+        raw = str(alternates).replace(";", ",").replace("\n", ",")
+        candidates.extend(item.strip() for item in raw.split(",") if item.strip())
+
+    unique: list[str] = []
+    for candidate in candidates:
+        if candidate not in unique:
+            unique.append(candidate)
+    return tuple(unique or DEFAULT_CODAL_SEARCH_URLS)
+
+
 class CodalClient:
-    """Rate-limited all-market search across configured Codal dividend-related types."""
+    """Search Codal using three ordered hosts with automatic failover."""
 
     def __init__(
         self,
@@ -178,11 +215,15 @@ class CodalClient:
         min_request_interval: float = 2.5,
         default_cooldown_seconds: int = 1800,
         search_url: str = CODAL_SEARCH_URL,
+        search_urls: Any = None,
     ):
         self.session = session or requests.Session()
         self.min_request_interval = max(1.0, float(min_request_interval))
         self.default_cooldown_seconds = max(60, int(default_cooldown_seconds))
-        self.search_url = search_url
+        self.search_urls = _normalise_search_urls(search_url, search_urls)
+        self.search_url = self.search_urls[0]
+        self.last_success_url = ""
+        self.last_attempts: list[str] = []
         self._lock = threading.Lock()
         self._last_request = 0.0
 
@@ -194,8 +235,31 @@ class CodalClient:
                 time.sleep(delay)
             self._last_request = time.monotonic()
 
+    def _parse_retry_after(self, response: Any) -> int:
+        retry_after = getattr(response, "headers", {}).get("Retry-After", "")
+        try:
+            return max(60, int(float(retry_after)))
+        except (TypeError, ValueError):
+            return self.default_cooldown_seconds
+
+    @staticmethod
+    def _response_payload(response: Any) -> dict[str, Any]:
+        try:
+            payload = response.json()
+        except (ValueError, TypeError):
+            payload = _xml_search_payload(response.content)
+
+        if not isinstance(payload, dict) or not isinstance(payload.get("Letters"), list):
+            try:
+                payload = _xml_search_payload(response.content)
+            except Exception as exc:
+                raise RuntimeError("Unexpected Codal search response format") from exc
+
+        if not isinstance(payload, dict) or not isinstance(payload.get("Letters"), list):
+            raise RuntimeError("Codal response does not contain a Letters list")
+        return payload
+
     def search_page(self, letter_type: int, page: int = 1) -> dict[str, Any]:
-        self._wait_turn()
         today = jdatetime.date.today().strftime("%Y/%m/%d")
         params = {
             "Audited": "true",
@@ -219,44 +283,62 @@ class CodalClient:
             "FromDate": "1400/01/01",
             "ToDate": today,
         }
-        response = self.session.get(
-            self.search_url,
-            params=params,
-            timeout=(15, 35),
-            headers={
-                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
-                "Accept": "application/json, text/plain, */*",
-                "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8",
-                "Referer": "https://www.codal.ir/",
-                "Origin": "https://www.codal.ir",
-            },
-        )
-        if response.status_code == 429:
-            retry_after = response.headers.get("Retry-After", "")
-            try:
-                cooldown = int(retry_after)
-            except (TypeError, ValueError):
-                cooldown = self.default_cooldown_seconds
-            raise CodalRateLimitError(cooldown)
-        response.raise_for_status()
-
-        try:
-            payload = response.json()
-        except ValueError:
-            payload = _xml_search_payload(response.content)
-
-        if not isinstance(payload, dict) or not isinstance(payload.get("Letters"), list):
-            try:
-                payload = _xml_search_payload(response.content)
-            except Exception as exc:
-                raise RuntimeError("Unexpected Codal search response format") from exc
-
-        return {
-            "letters": [item for item in payload.get("Letters", []) if isinstance(item, dict)],
-            "total": int(str(payload.get("Total", "0") or "0").replace(",", "")),
-            "page": int(page),
-            "letter_type": int(letter_type),
+        headers = {
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8",
+            "Referer": "https://www.codal.ir/",
+            "Origin": "https://www.codal.ir",
         }
+
+        attempts: list[str] = []
+        rate_limits: list[int] = []
+        self.last_success_url = ""
+        self.last_attempts = []
+
+        for endpoint in self.search_urls:
+            host = urlsplit(endpoint).netloc or "custom-endpoint"
+            self._wait_turn()
+            try:
+                response = self.session.get(
+                    endpoint,
+                    params=params,
+                    timeout=(15, 35),
+                    headers=headers,
+                )
+                status_code = int(getattr(response, "status_code", 200) or 200)
+                if status_code == 429:
+                    cooldown = self._parse_retry_after(response)
+                    rate_limits.append(cooldown)
+                    attempts.append(f"{host}=HTTP 429")
+                    continue
+                if status_code >= 400:
+                    attempts.append(f"{host}=HTTP {status_code}")
+                    continue
+
+                payload = self._response_payload(response)
+                self.last_success_url = endpoint
+                attempts.append(f"{host}=OK")
+                self.last_attempts = attempts
+                return {
+                    "letters": [item for item in payload.get("Letters", []) if isinstance(item, dict)],
+                    "total": int(str(payload.get("Total", "0") or "0").replace(",", "")),
+                    "page": int(page),
+                    "letter_type": int(letter_type),
+                    "connection_host": host,
+                }
+            except Exception as exc:
+                attempts.append(f"{host}={type(exc).__name__}")
+
+        self.last_attempts = attempts
+        if rate_limits:
+            raise CodalRateLimitError(
+                max(rate_limits),
+                status_code=429,
+                attempted_routes=attempts,
+            )
+        detail = "; ".join(attempts) or "no routes configured"
+        raise CodalConnectionError(f"All Codal routes failed: {detail}")
 
     def search_configured_types(
         self,
