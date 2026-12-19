@@ -31,6 +31,21 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(images, [image_bytes])
         download.assert_called_once()
 
+    def test_html_attachment_page_is_not_mistaken_for_report_images(self):
+        with patch(
+            "dividend_watcher.media._download",
+            return_value=(b"<html><body><img src='/logo.png'></body></html>", "text/html"),
+        ):
+            images = _image_candidates(
+                object(),
+                "https://www.codal.ir/Reports/Attachment.aspx?LetterSerial=abc",
+            )
+        self.assertEqual(images, [])
+
+    def test_english_watermark_is_not_reordered(self):
+        from dividend_watcher.media import _shape_rtl
+        self.assertEqual(_shape_rtl("MY WATERMARK 123"), "MY WATERMARK 123")
+
     def test_direct_image_is_watermarked_and_ready_to_send(self):
         image_bytes = sample_png()
         report = {
