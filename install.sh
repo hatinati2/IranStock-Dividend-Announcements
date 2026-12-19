@@ -130,9 +130,9 @@ POLL_INTERVAL_SECONDS=90
 
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHANNEL_ID=
-WATERMARK_TEXT=اعلام زمان‌بندی پرداخت سود سهام
+WATERMARK_TEXT='اعلام زمان‌بندی پرداخت سود سهام'
 EOF
-chmod 0600 "$ENV_FILE"
+chmod 0640 "$ENV_FILE"
 chown root:iranstock "$ENV_FILE"
 install -d -o iranstock -g iranstock -m 0750 "$BASE_DIR/data"
 
