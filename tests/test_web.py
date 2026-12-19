@@ -79,6 +79,59 @@ class PanelWebTests(unittest.TestCase):
         with self.client.session_transaction(path="/dividend-test") as session:
             self.assertTrue(session.get("authenticated"))
 
+    def test_saving_proxy_configuration_and_preserving_api_hash(self):
+        self.client.post(
+            "/dividend-test/login",
+            data={"username": "paneladmin", "password": "test-password-123"},
+        )
+        with self.client.session_transaction(path="/dividend-test") as session:
+            csrf = session["csrf"]
+
+        first = self.client.post(
+            "/dividend-test/settings",
+            data={
+                "csrf": csrf,
+                "telegram_channel_id": "@sodtse",
+                "telegram_proxy": "socks5h://user:pass@proxy.example:1080",
+                "telegram_api_id": "123456",
+                "telegram_api_hash": "mtproto-api-hash",
+                "letter_type_ids": "30,2225",
+                "poll_interval_seconds": "90",
+                "pages_per_type": "1",
+                "watermark_text": "https://t.me/sodtse",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(
+            db.get_setting("telegram_proxy"),
+            "socks5h://user:pass@proxy.example:1080",
+        )
+        self.assertEqual(db.get_setting("telegram_api_id"), "123456")
+        self.assertEqual(db.get_setting("telegram_api_hash"), "mtproto-api-hash")
+
+        second = self.client.post(
+            "/dividend-test/settings",
+            data={
+                "csrf": csrf,
+                "telegram_channel_id": "@sodtse",
+                "telegram_proxy": "https://t.me/proxy?server=1.2.3.4&port=443&secret=abcdef0123456789",
+                "telegram_api_id": "123456",
+                "telegram_api_hash": "",
+                "letter_type_ids": "30,2225",
+                "poll_interval_seconds": "90",
+                "pages_per_type": "1",
+                "watermark_text": "https://t.me/sodtse",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(db.get_setting("telegram_api_hash"), "mtproto-api-hash")
+        self.assertEqual(
+            db.get_setting("telegram_proxy"),
+            "https://t.me/proxy?server=1.2.3.4&port=443&secret=abcdef0123456789",
+        )
+
     def test_dashboard_redirects_when_not_authenticated(self):
         response = self.client.get("/dividend-test/")
         self.assertEqual(response.status_code, 302)
