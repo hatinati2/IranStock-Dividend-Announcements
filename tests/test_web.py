@@ -40,6 +40,17 @@ class PanelWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("اعلام زمان‌بندی پرداخت سود سهام".encode(), response.data)
 
+    def test_login_cookie_is_unique_and_scoped_to_this_panel_path(self):
+        response = self.client.post(
+            "/dividend-test/login",
+            data={"username": "paneladmin", "password": "test-password-123"},
+        )
+        self.assertEqual(response.status_code, 302)
+        cookie = response.headers.get("Set-Cookie", "")
+        self.assertIn("iranstock_dividend_session=", cookie)
+        self.assertIn("Path=/dividend-test", cookie)
+        self.assertNotIn("session=", cookie)
+
     def test_saving_telegram_channel_watermark_keeps_session_authenticated(self):
         self.client.post(
             "/dividend-test/login",
