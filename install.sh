@@ -84,7 +84,7 @@ install -d -o iranstock -g iranstock -m 0750 "$BASE_DIR"
 echo
 echo "[3/6] دریافت پروژه..."
 if [[ -d "$APP_DIR/.git" ]]; then
-  git -C "$APP_DIR" pull --ff-only origin main
+  git -c safe.directory="$APP_DIR" -C "$APP_DIR" pull --ff-only origin main
 elif [[ -e "$APP_DIR" ]]; then
   echo "مسیر $APP_DIR وجود دارد اما مخزن Git نیست؛ برای جلوگیری از حذف اطلاعات متوقف شدم."
   exit 1
