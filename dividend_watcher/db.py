@@ -269,5 +269,6 @@ def dashboard_data() -> dict[str, Any]:
         "events": events,
         "last_successful_poll": get_state("last_successful_poll", ""),
         "last_error": get_state("codal_last_error", ""),
+        "connection_method": get_state("codal_connection_method", ""),
         "cooldown_until_epoch": get_state("codal_cooldown_until_epoch", 0),
     }
