@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+from datetime import timedelta
 from functools import wraps
 from urllib.parse import urljoin
 
@@ -41,6 +42,9 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=False,
+        SESSION_COOKIE_PATH="/",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+        SESSION_REFRESH_EACH_REQUEST=True,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
     )
 
@@ -80,6 +84,7 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
                 and check_password_hash(password_hash, password)
             ):
                 session.clear()
+                session.permanent = True
                 session["authenticated"] = True
                 session["csrf"] = secrets.token_urlsafe(24)
                 return redirect(url_for("panel.dashboard"))
