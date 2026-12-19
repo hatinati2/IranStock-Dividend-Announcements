@@ -393,7 +393,7 @@ class CodalClient:
         ]
 
         def attachment_rank(item: dict[str, Any]) -> tuple[int, bool, int, str]:
-            filename = str(field(item, "fileName", "FileName", "filename", default="") or "")
+            filename = str(field(item, "fileName", "FileName", "filename", "fileDescription", "FileDescription", "description", default="") or "")
             normalized_name = _normalise_persian_title(filename)
             score = sum(3 for token in title_terms if token in normalized_name)
             lowered_name = filename.casefold()
