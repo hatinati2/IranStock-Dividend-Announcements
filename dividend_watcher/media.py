@@ -154,6 +154,11 @@ def _image_candidates(session: requests.Session, attachment_url: str) -> list[by
     return [data] if is_image else []
 
 
+def _looks_like_pdf(data: bytes) -> bool:
+    # Some Codal/TSETMC download responses use octet-stream or prepend whitespace.
+    return b"%PDF-" in data[:1024]
+
+
 def _render_pdf(pdf_bytes: bytes) -> list[bytes]:
     document = fitz.open(stream=pdf_bytes, filetype="pdf")
     try:
@@ -228,8 +233,10 @@ def build_disclosure_images(
         if not pdf_url:
             raise ValueError("Codal report has no PDF URL")
         pdf_bytes, mime = _download(session, pdf_url)
-        if pdf_bytes[:4] == b"%PDF" or "pdf" in mime:
+        if _looks_like_pdf(pdf_bytes):
             originals = _render_pdf(pdf_bytes)
+        elif "pdf" in mime:
+            raise ValueError("Codal marked the attachment as PDF, but the downloaded content is not a PDF")
         elif mime.startswith("image/"):
             originals = [pdf_bytes]
         else:
