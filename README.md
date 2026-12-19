@@ -48,15 +48,17 @@ The update script preserves the independent .env file and SQLite database. It re
 
 ## Codal connection failover
 
-Every search page is tried against three ordered HTTPS host routes, using the same Codal search API contract:
+The dividend watcher uses three ordered retrieval methods:
 
-1. `https://search.codal.ir/api/search/v2/q` (primary)
-2. `https://www.codal.ir/api/search/v2/q` (alternate host)
-3. `https://codal.ir/api/search/v2/q` (alternate host)
+1. **Direct Codal search API**: `https://search.codal.ir/api/search/v2/q`.
+2. **TSETMC global Codal feed**: `https://cdn.tsetmc.com/api/Codal/GetPreparedData/{top}`, default top=1000. This returns recent notices across issuers.
+3. **TSETMC per-instrument Codal feed**: resolve cached issuer symbols through `Instrument/GetInstrumentSearch/{symbol}`, then fetch `Codal/GetPreparedDataByInsCode/{top}/{insCode}`. This final method is used if both the direct Codal API and the global TSETMC feed are unavailable; it covers symbols already known to the panel database.
 
-The client validates that a route returns a usable `Letters` response before accepting it, then automatically moves to the next route after connection/TLS failures, HTTP errors, rate limits, or invalid response bodies. The last successful host is shown in the dashboard. If every route is rate-limited, the panel respects the longest returned `Retry-After` cooldown instead of repeatedly polling Codal. The `CODAL_SEARCH_URLS` environment setting can override the ordered route list; `CODAL_SEARCH_URL` remains supported as the primary route for existing installations.
+A Codal HTTP 429 cooldown suppresses only the direct Codal API. The TSETMC fallback continues polling during that period. When the primary route is available again, the client tries it first. The dashboard records the last successful retrieval method.
 
-These are alternate host routes for the same Codal API, not separate data providers; the client only treats a host as available when it returns the expected response structure.
+TSETMC's prepared-data feed does not include Codal LetterSerial or LetterType. The fallback identifies only dividend-schedule titles, distinguishes type 2225 when the title mentions prior-year/previous-years dividends, and otherwise maps matching payment-schedule titles to type 30. It obtains attachment metadata using the tracing number or main table row ID and downloads PDF/image bytes through `GetAttachmentContentFileByTracingNoAndRowOrder/{tracingNo}/{rowOrder}`. PDF rendering and watermarking continue through the existing image pipeline.
+
+These are alternate retrieval methods for Codal-published information, not three separate official data providers. TSETMC endpoints are reverse-engineered, may change without notice, and the per-instrument fallback is limited to symbols previously learned by the panel.
 
 ## Codal types
 
