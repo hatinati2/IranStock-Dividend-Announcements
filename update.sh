@@ -21,7 +21,7 @@ if systemctl is-active --quiet "$SERVICE_NAME"; then
   was_active=1
 fi
 
-echo "[1/3] دریافت نسخه جدید..."
+echo "[1/4] دریافت نسخه جدید..."
 git -c safe.directory="$APP_DIR" -C "$APP_DIR" pull --ff-only origin main
 
 echo "[2/4] به‌روزرسانی وابستگی‌های Python..."
@@ -37,7 +37,7 @@ fi
 for entry in "SING_BOX_PATH=$BASE_DIR/bin/sing-box" "XRAY_PATH=$BASE_DIR/bin/xray"; do
   key="${entry%%=*}"
   if ! grep -qE "^\${key}=" "$BASE_DIR/.env"; then
-    printf '%s\\n' "$entry" >> "$BASE_DIR/.env"
+    printf '%s\n' "$entry" >> "$BASE_DIR/.env"
   fi
 done
 chown -R iranstock:iranstock "$APP_DIR"
