@@ -126,7 +126,8 @@ DATA_DIR=$BASE_DIR/data
 DATABASE_PATH=$BASE_DIR/data/dividend.sqlite3
 
 CODAL_SEARCH_URL=https://search.codal.ir/api/search/v2/q
-CODAL_SEARCH_URLS=https://search.codal.ir/api/search/v2/q,https://www.codal.ir/api/search/v2/q,https://codal.ir/api/search/v2/q
+CODAL_TSETMC_TOP=1000
+CODAL_TSETMC_SYMBOL_FALLBACK_LIMIT=10
 CODAL_LETTER_TYPES=30,2225
 CODAL_PAGES_PER_TYPE=1
 CODAL_MIN_REQUEST_INTERVAL=2.5
