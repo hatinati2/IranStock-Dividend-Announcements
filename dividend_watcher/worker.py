@@ -43,35 +43,33 @@ def _parse_published_at(value: str) -> datetime | None:
         r"(?:[ T](?P<hour>\d{1,2}):(?P<minute>\d{2})(?::(?P<second>\d{2}))?(?P<fraction>\.\d+)?)?",
         text,
     )
-    if match:
-        parts = match.groupdict()
-        year, month, day = int(parts["year"]), int(parts["month"]), int(parts["day"])
-        hour = int(parts["hour"] or 0)
-        minute = int(parts["minute"] or 0)
-        second = int(parts["second"] or 0)
-        microsecond = int(float(parts["fraction"] or 0) * 1_000_000)
+    if not match:
         try:
-            if year < 1700:
-                parsed = jdatetime.datetime(
-                    year, month, day, hour, minute, second, microsecond
-                ).togregorian()
-                return parsed.replace(tzinfo=_TEHRAN_TZ)
-            try:
-                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            except ValueError:
-                parsed = datetime(year, month, day, hour, minute, second, microsecond)
-            return parsed if parsed.tzinfo else parsed.replace(tzinfo=_TEHRAN_TZ)
-        except (ValueError, OverflowError):
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
             return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=_TEHRAN_TZ)
 
+    parts = match.groupdict()
+    year, month, day = int(parts["year"]), int(parts["month"]), int(parts["day"])
+    hour = int(parts["hour"] or 0)
+    minute = int(parts["minute"] or 0)
+    second = int(parts["second"] or 0)
+    microsecond = int(float(parts["fraction"] or 0) * 1_000_000)
     try:
-        iso_text = text.replace("Z", "+00:00")
-        parsed = datetime.fromisoformat(iso_text)
-    except ValueError:
+        if year < 1700:
+            parsed = jdatetime.datetime(
+                year, month, day, hour, minute, second, microsecond
+            ).togregorian()
+            return parsed.replace(tzinfo=_TEHRAN_TZ)
+
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            parsed = datetime(year, month, day, hour, minute, second, microsecond)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=_TEHRAN_TZ)
+    except (ValueError, OverflowError):
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=_TEHRAN_TZ)
-    return parsed
 
 
 def _is_recent_report(report: dict[str, str], max_age_days: int) -> bool:
