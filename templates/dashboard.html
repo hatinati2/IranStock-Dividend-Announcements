@@ -12,7 +12,7 @@
     .card{background:white;border:1px solid #e3e8ef;border-radius:15px;padding:18px}
     .count{font-size:27px;font-weight:bold;margin-top:8px}
     .cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:14px}
-    label{display:block;font-size:13px;margin:14px 0 7px}input{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:9px;font:inherit}
+    label{display:block;font-size:13px;margin:14px 0 7px}input,textarea{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:9px;font:inherit}textarea{resize:vertical;min-height:88px}
     .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}button{border:0;border-radius:9px;padding:11px 16px;background:#1d4ed8;color:#fff;font:inherit;cursor:pointer}
     button.secondary{background:#e8eef8;color:#1d2939}table{width:100%;border-collapse:collapse;font-size:12px}
     th,td{text-align:right;padding:10px 7px;border-bottom:1px solid #eaecf0;vertical-align:top}
@@ -60,6 +60,19 @@
           <input name="telegram_bot_token" type="password" autocomplete="new-password" placeholder="{{ 'برای حفظ توکن فعلی خالی بگذارید' if settings.get('telegram_bot_token') else 'توکن ربات' }}">
           <label>آیدی کانال مقصد</label>
           <input name="telegram_channel_id" value="{{ settings.get('telegram_channel_id','') }}" placeholder="@YourDividendChannel">
+          <label>لینک پراکسی یا کانفیگ تلگرام (اختیاری)</label>
+          <textarea name="telegram_proxy" rows="3" placeholder="socks5://... یا http://... یا vless://... یا hysteria2://... یا https://t.me/proxy?...">{{ settings.get('telegram_proxy','') }}</textarea>
+          <div class="row">
+            <div>
+              <label>API ID (فقط برای MTProxy)</label>
+              <input name="telegram_api_id" value="{{ settings.get('telegram_api_id','') }}" inputmode="numeric" placeholder="API ID تلگرام">
+            </div>
+            <div>
+              <label>API Hash (فقط برای MTProxy)</label>
+              <input name="telegram_api_hash" type="password" autocomplete="new-password" placeholder="{{ 'برای حفظ API Hash فعلی خالی بگذارید' if settings.get('telegram_api_hash') else 'API Hash تلگرام' }}">
+            </div>
+          </div>
+          <div class="hint">پشتیبانی از HTTP، HTTPS، SOCKS5، لینک t.me/socks، VLESS، VMess، Trojan، Shadowsocks، TUIC، Hysteria2 و VLESS XHTTP/SplitHTTP. برای MTProxy مستقیم، API ID و API Hash لازم است.</div>
           <label>شناسه انواع اطلاعیه کدال (با کاما جدا کنید)</label>
           <input name="letter_type_ids" value="{{ settings.get('letter_type_ids','30,2225') }}" required>
           <div class="hint">پیش‌فرض: ۳۰ (ن-۱۳) و ۲۲۲۵ (زمان‌بندی سود سنوات گذشته). شناسه‌های دیگر پس از راستی‌آزمایی قابل افزودن هستند.</div>
@@ -72,6 +85,11 @@
           <p class="hint">پنل مستقیماً با HTTP روی IP و پورت خودش اجرا می‌شود؛ بدون Nginx، Caddy یا وب‌سرور واسط.</p>
           <button type="submit">ذخیره تنظیمات</button>
         </form>
+        <form method="post" action="{{ url_for('panel.test_telegram') }}" style="margin-top:12px">
+          <input type="hidden" name="csrf" value="{{ session.get('csrf','') }}">
+          <button class="secondary" type="submit">آزمایش ارسال تصویر به تلگرام</button>
+        </form>
+        <p class="hint">برای لینک‌های VLESS، VMess، Trojan، Shadowsocks، TUIC و Hysteria2 موتور sing-box استفاده می‌شود. برای VLESS XHTTP/SplitHTTP از Xray-core اختصاصی این پنل استفاده می‌شود. موتورهای این پنل در پوشه مستقل نصب خواهند شد.</p>
       </div>
 
       <div class="card">
