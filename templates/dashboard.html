@@ -51,6 +51,7 @@
       <div class="card"><div class="muted">در انتظار ارسال</div><div class="count">{{ data.counts.get('pending',0) }}</div></div>
       <div class="card"><div class="muted">ارسال‌شده</div><div class="count">{{ data.counts.get('sent',0) }}</div></div>
       <div class="card"><div class="muted">ثبت اولیه (بدون ارسال)</div><div class="count">{{ data.counts.get('baseline',0) }}</div></div>
+      <div class="card"><div class="muted">قدیمی / خارج از بازه ارسال</div><div class="count">{{ data.counts.get('expired',0) }}</div></div>
       <div class="card"><div class="muted">کل اطلاعیه‌های ثبت‌شده</div><div class="count">{{ data.total }}</div></div>
       <div class="card"><div class="muted">آخرین بررسی موفق کدال</div><div class="hint">{{ data.last_successful_poll or 'هنوز انجام نشده' }}</div></div>
     </section>
