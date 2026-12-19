@@ -34,6 +34,12 @@ It stores a password hash rather than the plain password. It creates a separate 
 
 The install script does not add firewall rules or install/configure any reverse proxy. The panel binds to 0.0.0.0 so it can be reached directly by the VPS IP and selected port.
 
+## Single source of truth
+
+The `main` branch of this repository is the canonical source for every shipped panel version: application code, templates, styles, installer, updater, and documentation. Any panel change intended for users must be committed to `main` first. The interactive one-line installer fetches `install.sh` from `main` and clones the same branch; existing installations update from that same branch with the update command below.
+
+Server-specific secrets and data are deliberately not part of the repository: panel username/password hash, Flask secret key, Telegram bot token, channel ID, and the SQLite database remain local to each installation. The installation prompts let each new server choose its own port, path, and login credentials while receiving the same application version and panel interface.
+
 ## Update
 
     sudo bash /opt/iranstock-dividend/app/update.sh
