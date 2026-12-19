@@ -22,7 +22,7 @@ if systemctl is-active --quiet "$SERVICE_NAME"; then
 fi
 
 echo "[1/3] دریافت نسخه جدید..."
-git -C "$APP_DIR" pull --ff-only origin main
+git -c safe.directory="$APP_DIR" -C "$APP_DIR" pull --ff-only origin main
 
 echo "[2/3] به‌روزرسانی وابستگی‌ها..."
 "$VENV_DIR/bin/pip" install -r "$APP_DIR/requirements.txt"
@@ -36,4 +36,4 @@ else
 fi
 
 echo "نسخه فعلی:"
-git -C "$APP_DIR" rev-parse --short HEAD
+git -c safe.directory="$APP_DIR" -C "$APP_DIR" rev-parse --short HEAD
