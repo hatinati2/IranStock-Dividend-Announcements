@@ -158,10 +158,10 @@ def log_event(level: str, event: str, details: str = "") -> None:
         )
 
 
-def add_disclosure(report: dict[str, Any], *, baseline: bool = False) -> bool:
+def add_disclosure(report: dict[str, Any], *, baseline: bool = False, expired: bool = False) -> bool:
     from datetime import datetime
 
-    status = "baseline" if baseline else "pending"
+    status = "expired" if expired else ("baseline" if baseline else "pending")
     with connect() as con:
         cur = con.execute(
             """
@@ -213,18 +213,32 @@ def disclosure_exists(tracing_no: str) -> bool:
     return row is not None
 
 
-def get_pending(limit: int = 10) -> list[dict[str, Any]]:
+def get_pending(limit: int = 10, *, include_retries: bool = False) -> list[dict[str, Any]]:
+    query = """
+        SELECT * FROM disclosures
+        WHERE status='pending'
+    """
+    params: list[Any] = []
+    if not include_retries:
+        query += " AND retry_at<=?"
+        params.append(time.time())
+    query += " ORDER BY published_at ASC, created_at ASC LIMIT ?"
+    params.append(int(limit))
     with connect() as con:
-        rows = con.execute(
-            """
-            SELECT * FROM disclosures
-            WHERE status='pending' AND retry_at<=?
-            ORDER BY published_at ASC, created_at ASC
-            LIMIT ?
-            """,
-            (time.time(), int(limit)),
-        ).fetchall()
+        rows = con.execute(query, params).fetchall()
     return [dict(row) for row in rows]
+
+
+def mark_expired(tracing_no: str, reason: str = "تاریخ انتشار خارج از بازه مجاز ارسال") -> None:
+    with connect() as con:
+        con.execute(
+            """
+            UPDATE disclosures
+            SET status='expired', retry_at=0, last_error=?
+            WHERE tracing_no=? AND status='pending'
+            """,
+            (str(reason)[:500], str(tracing_no)),
+        )
 
 
 def mark_sent(tracing_no: str) -> None:
