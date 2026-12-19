@@ -179,7 +179,7 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
             )
             telegram.send_images(
                 [photo],
-                "🧪 آزمایش اتصال ربات اعلام زمان‌بندی پرداخت سود سهام\\n"
+                "🧪 آزمایش اتصال ربات اعلام زمان‌بندی پرداخت سود سهام\n"
                 "این تصویر صرفاً برای بررسی اتصال پراکسی، مجوز کانال و واترمارک است.",
             )
             db.log_event("INFO", "telegram_test_sent", f"channel={channel}")
