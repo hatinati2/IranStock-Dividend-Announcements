@@ -43,30 +43,49 @@ def _process_queue(session: requests.Session) -> None:
     settings = db.get_settings()
     token = settings.get("telegram_bot_token", "").strip()
     channel = settings.get("telegram_channel_id", "").strip()
-    if not token or not channel:
+    pending = db.get_pending(limit=5)
+    if not token or not channel or not pending:
         return
 
-    telegram = TelegramClient(token, channel)
+    try:
+        telegram = TelegramClient(
+            token,
+            channel,
+            telegram_proxy=settings.get("telegram_proxy", ""),
+            api_id=settings.get("telegram_api_id", ""),
+            api_hash=settings.get("telegram_api_hash", ""),
+        )
+    except Exception as exc:
+        safe_error = f"{type(exc).__name__}: {exc}"[:1000]
+        for report in pending:
+            db.mark_failed(report["tracing_no"], safe_error)
+        db.log_event("ERROR", "telegram_transport_start_failed", safe_error)
+        return
+
     watermark = settings.get(
         "watermark_text", "اعلام زمان‌بندی پرداخت سود سهام"
     )
-    for report in db.get_pending(limit=5):
-        try:
-            images = build_disclosure_images(session, report, watermark)
-            telegram.send_images(images, _caption(report))
-            db.mark_sent(report["tracing_no"])
-            db.log_event(
-                "INFO",
-                "telegram_delivery_sent",
-                f"tracing_no={report['tracing_no']} symbol={report['symbol']} pages={len(images)}",
-            )
-        except Exception as exc:
-            db.mark_failed(report["tracing_no"], str(exc))
-            db.log_event(
-                "ERROR",
-                "telegram_delivery_failed",
-                f"tracing_no={report['tracing_no']} symbol={report['symbol']} error={type(exc).__name__}: {exc}",
-            )
+    try:
+        for report in pending:
+            try:
+                images = build_disclosure_images(session, report, watermark)
+                telegram.send_images(images, _caption(report))
+                db.mark_sent(report["tracing_no"])
+                db.log_event(
+                    "INFO",
+                    "telegram_delivery_sent",
+                    f"tracing_no={report['tracing_no']} symbol={report['symbol']} pages={len(images)}",
+                )
+            except Exception as exc:
+                safe_error = f"{type(exc).__name__}: {exc}"[:1000]
+                db.mark_failed(report["tracing_no"], safe_error)
+                db.log_event(
+                    "ERROR",
+                    "telegram_delivery_failed",
+                    f"tracing_no={report['tracing_no']} symbol={report['symbol']} error={safe_error}",
+                )
+    finally:
+        telegram.close()
 
 
 def _poll_once(client: CodalClient) -> None:
