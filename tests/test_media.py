@@ -64,6 +64,24 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(output.size, (480, 640))
         download.assert_called_once()
 
+    def test_pdf_signature_is_detected_with_octet_stream_and_leading_whitespace(self):
+        from dividend_watcher.media import _looks_like_pdf
+        self.assertTrue(_looks_like_pdf(b" \n%PDF-1.7\\nexample"))
+        self.assertFalse(_looks_like_pdf(b"<html>not a PDF</html>"))
+
+    def test_pdf_mime_with_non_pdf_content_is_rejected(self):
+        report = {
+            "attachment_url": "",
+            "pdf_url": "https://www.codal.ir/DownloadFile.aspx?hs=abc&ft=1005&let=30",
+            "report_url": "https://www.codal.ir/Reports/Decision.aspx?LetterSerial=abc",
+        }
+        with patch(
+            "dividend_watcher.media._download",
+            return_value=(b"<html>captcha</html>", "application/pdf"),
+        ):
+            with self.assertRaisesRegex(ValueError, "not a PDF"):
+                build_disclosure_images(object(), report, "WATERMARK")
+
     def test_tsetmc_pdf_download_host_is_allowed(self):
         from dividend_watcher.media import _safe_codal_url
         url = "https://cdn.tsetmc.com/api/Codal/GetAttachmentContentFileByTracingNoAndRowOrder/1657523/2"
