@@ -43,13 +43,20 @@ def _download(session: requests.Session, url: str, *, max_bytes: int = MAX_DOWNL
     return b"".join(parts), content_type
 
 
-def _font(size: int) -> ImageFont.ImageFont:
-    candidates = (
-        "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "DejaVuSans.ttf",
-    )
+def _font(size: int, *, rtl: bool = False) -> ImageFont.ImageFont:
+    if rtl:
+        candidates = (
+            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "DejaVuSans.ttf",
+        )
+    else:
+        candidates = (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "DejaVuSans.ttf",
+        )
     for path in candidates:
         try:
             return ImageFont.truetype(path, size=size)
@@ -58,7 +65,14 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+def _contains_arabic(text: str) -> bool:
+    return bool(re.search(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]", text))
+
+
 def _shape_rtl(text: str) -> str:
+    # English/Latin watermark text must remain left-to-right and must not be reshaped.
+    if not _contains_arabic(text):
+        return text
     try:
         import arabic_reshaper
         from bidi.algorithm import get_display
@@ -74,7 +88,8 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
     if watermark.strip():
         width, height = image.size
         font_size = max(13, min(34, width // 38))
-        font = _font(font_size)
+        has_arabic = _contains_arabic(watermark.strip())
+        font = _font(font_size, rtl=has_arabic)
         text = _shape_rtl(watermark.strip())
         overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
@@ -83,12 +98,12 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
         text_height = bbox[3] - bbox[1]
         pad_x = max(12, width // 60)
         pad_y = max(8, height // 100)
-        x = max(pad_x, width - text_width - pad_x * 2)
+        x = max(pad_x - bbox[0], width - text_width - pad_x - bbox[0])
         y = max(pad_y, height - text_height - pad_y * 2)
         rect = (
-            max(0, x - pad_x),
+            max(0, x + bbox[0] - pad_x),
             max(0, y - pad_y),
-            min(width, width - pad_x),
+            min(width, x + bbox[2] + pad_x),
             min(height, y + text_height + pad_y),
         )
         draw.rounded_rectangle(rect, radius=max(4, font_size // 3), fill=(0, 0, 0, 105))
@@ -114,12 +129,17 @@ def _image_candidates(session: requests.Session, attachment_url: str) -> list[by
 
     soup = BeautifulSoup(html, "html.parser")
     candidates: list[str] = []
-    for node in soup.select("a[href], img[src]"):
-        raw = node.get("href") or node.get("src") or ""
+    # Only explicit attachment links are eligible. Embedded <img> elements often
+    # refer to Codal UI logos/icons rather than the issuer's actual disclosure.
+    for node in soup.select("a[href]"):
+        raw = node.get("href") or ""
         if not raw:
             continue
         candidate = urljoin(attachment_url, raw)
         path = urlparse(candidate).path.lower()
+        filename = path.rsplit("/", 1)[-1].casefold()
+        if any(token in filename for token in ("logo", "icon", "banner", "captcha", "favicon")):
+            continue
         if re.search(r"\.(png|jpe?g|webp|bmp)(?:$|/)", path):
             candidates.append(candidate)
 
