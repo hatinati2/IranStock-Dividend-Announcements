@@ -12,7 +12,13 @@ It uses one Gunicorn process listening directly on 0.0.0.0. There is no Nginx, C
 
 ## Interactive installation
 
-On a Debian/Ubuntu VPS:
+On a Debian/Ubuntu VPS, the one-line interactive installer is:
+
+    curl -fsSL https://raw.githubusercontent.com/hatinati2/IranStock-Dividend-Announcements/main/install.sh -o /tmp/install-iranstock-dividend.sh && sudo bash /tmp/install-iranstock-dividend.sh
+
+It downloads the installer to a temporary file (so its prompts remain attached to your terminal) and starts it with root privileges. The installer asks for the port, URL path, username, and password. It installs Git and Python prerequisites itself.
+
+For a manual Git checkout instead:
 
     git clone https://github.com/hatinati2/IranStock-Dividend-Announcements.git
     cd IranStock-Dividend-Announcements
