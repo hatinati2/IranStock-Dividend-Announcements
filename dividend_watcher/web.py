@@ -22,6 +22,9 @@ from werkzeug.security import check_password_hash
 
 from . import db
 from .codal import parse_letter_type_ids
+from .proxy import parse_telegram_proxy
+from .media import apply_watermark
+from .telegram import TelegramClient
 from .worker import start_worker
 
 
@@ -116,8 +119,12 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
             flash(f"تنظیمات نامعتبر است: {exc}", "error")
             return redirect(url_for("panel.dashboard"))
 
+        proxy_text = request.form.get("telegram_proxy", "").strip()
+        parse_telegram_proxy(proxy_text)
         values = {
             "telegram_channel_id": request.form.get("telegram_channel_id", "").strip(),
+            "telegram_proxy": proxy_text,
+            "telegram_api_id": request.form.get("telegram_api_id", "").strip(),
             "watermark_text": request.form.get("watermark_text", "").strip(),
             "letter_type_ids": ",".join(str(item) for item in letter_types),
             "poll_interval_seconds": str(interval),
@@ -126,9 +133,64 @@ def create_app(*, start_background_worker: bool = True) -> Flask:
         token = request.form.get("telegram_bot_token", "").strip()
         if token:
             values["telegram_bot_token"] = token
+        api_hash = request.form.get("telegram_api_hash", "").strip()
+        if api_hash:
+            values["telegram_api_hash"] = api_hash
         db.save_settings(values)
         db.log_event("INFO", "settings_saved", f"letter_types={values['letter_type_ids']}")
         flash("تنظیمات ذخیره شد.", "success")
+        return redirect(url_for("panel.dashboard"))
+
+    @panel.post("/test-telegram")
+    @authenticated
+    def test_telegram():
+        supplied = request.form.get("csrf", "")
+        if not supplied or not secrets.compare_digest(supplied, session.get("csrf", "")):
+            abort(400)
+
+        settings = db.get_settings()
+        token = settings.get("telegram_bot_token", "").strip()
+        channel = settings.get("telegram_channel_id", "").strip()
+        if not token or not channel:
+            flash("ابتدا توکن ربات و شناسه کانال را در تنظیمات وارد کن.", "error")
+            return redirect(url_for("panel.dashboard"))
+
+        telegram = None
+        try:
+            from PIL import Image, ImageDraw
+            import io
+
+            image = Image.new("RGB", (1280, 720), (248, 250, 252))
+            draw = ImageDraw.Draw(image)
+            draw.rectangle((30, 30, 1250, 690), outline=(80, 100, 120), width=3)
+            draw.text((390, 320), "TELEGRAM DELIVERY TEST", fill=(20, 40, 60))
+            buffer = io.BytesIO()
+            image.save(buffer, format="PNG")
+            photo = apply_watermark(
+                buffer.getvalue(),
+                settings.get("watermark_text", "اعلام زمان‌بندی پرداخت سود سهام"),
+            )
+            telegram = TelegramClient(
+                token,
+                channel,
+                telegram_proxy=settings.get("telegram_proxy", ""),
+                api_id=settings.get("telegram_api_id", ""),
+                api_hash=settings.get("telegram_api_hash", ""),
+            )
+            telegram.send_images(
+                [photo],
+                "🧪 آزمایش اتصال ربات اعلام زمان‌بندی پرداخت سود سهام\\n"
+                "این تصویر صرفاً برای بررسی اتصال پراکسی، مجوز کانال و واترمارک است.",
+            )
+            db.log_event("INFO", "telegram_test_sent", f"channel={channel}")
+            flash("تصویر آزمایشی با موفقیت به کانال ارسال شد.", "success")
+        except Exception as exc:
+            safe_error = f"{type(exc).__name__}: {exc}".replace(token, "[redacted]")[:500]
+            db.log_event("ERROR", "telegram_test_failed", safe_error)
+            flash(f"آزمایش تلگرام ناموفق بود: {safe_error}", "error")
+        finally:
+            if telegram is not None:
+                telegram.close()
         return redirect(url_for("panel.dashboard"))
 
     @panel.get("/health")
