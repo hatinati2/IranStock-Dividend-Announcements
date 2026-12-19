@@ -24,15 +24,31 @@ fi
 echo "[1/3] دریافت نسخه جدید..."
 git -c safe.directory="$APP_DIR" -C "$APP_DIR" pull --ff-only origin main
 
-echo "[2/3] به‌روزرسانی وابستگی‌ها..."
+echo "[2/4] به‌روزرسانی وابستگی‌های Python..."
 "$VENV_DIR/bin/pip" install -r "$APP_DIR/requirements.txt"
+
+echo "[3/4] بررسی موتورهای مستقل پراکسی تلگرام..."
+install -d -o root -g root -m 0755 "$BASE_DIR/bin"
+if [[ ! -x "$BASE_DIR/bin/sing-box" || ! -x "$BASE_DIR/bin/xray" ]]; then
+  bash "$APP_DIR/install_proxy_engines.sh"
+fi
+
+# Add isolated engine paths without replacing any existing custom setting.
+for entry in "SING_BOX_PATH=$BASE_DIR/bin/sing-box" "XRAY_PATH=$BASE_DIR/bin/xray"; do
+  key="${entry%%=*}"
+  if ! grep -qE "^\${key}=" "$BASE_DIR/.env"; then
+    printf '%s\\n' "$entry" >> "$BASE_DIR/.env"
+  fi
+done
 chown -R iranstock:iranstock "$APP_DIR"
+chown -R root:root "$BASE_DIR/bin"
+chmod 0755 "$BASE_DIR/bin" "$BASE_DIR/bin/sing-box" "$BASE_DIR/bin/xray"
 
 if [[ "$was_active" -eq 1 ]]; then
-  echo "[3/3] راه‌اندازی مجدد سرویس فعال..."
+  echo "[4/4] راه‌اندازی مجدد سرویس فعال..."
   systemctl restart "$SERVICE_NAME"
 else
-  echo "[3/3] سرویس قبل از به‌روزرسانی فعال نبود؛ تغییری در وضعیت آن ندادم."
+  echo "[4/4] سرویس قبل از به‌روزرسانی فعال نبود؛ تغییری در وضعیت آن ندادم."
 fi
 
 echo "نسخه فعلی:"
