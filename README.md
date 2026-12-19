@@ -46,6 +46,18 @@ Server-specific secrets and data are deliberately not part of the repository: pa
 
 The update script preserves the independent .env file and SQLite database. It restarts the dividend service only if it was active before the update.
 
+## Codal connection failover
+
+Every search page is tried against three ordered HTTPS host routes, using the same Codal search API contract:
+
+1. `https://search.codal.ir/api/search/v2/q` (primary)
+2. `https://www.codal.ir/api/search/v2/q` (alternate host)
+3. `https://codal.ir/api/search/v2/q` (alternate host)
+
+The client validates that a route returns a usable `Letters` response before accepting it, then automatically moves to the next route after connection/TLS failures, HTTP errors, rate limits, or invalid response bodies. The last successful host is shown in the dashboard. If every route is rate-limited, the panel respects the longest returned `Retry-After` cooldown instead of repeatedly polling Codal. The `CODAL_SEARCH_URLS` environment setting can override the ordered route list; `CODAL_SEARCH_URL` remains supported as the primary route for existing installations.
+
+These are alternate host routes for the same Codal API, not separate data providers; the client only treats a host as available when it returns the expected response structure.
+
 ## Codal types
 
 - 30: ن-۱۳ — زمان‌بندی پرداخت سود
