@@ -22,6 +22,6 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q dividend_watcher tests
       - name: Check shell syntax
-        run: bash -n install.sh update.sh run.sh
+        run: bash -n install.sh update.sh run.sh install_proxy_engines.sh
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
