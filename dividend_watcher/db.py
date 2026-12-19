@@ -155,7 +155,7 @@ def log_event(level: str, event: str, details: str = "") -> None:
 def add_disclosure(report: dict[str, Any], *, baseline: bool = False) -> bool:
     from datetime import datetime
 
-    status = "sent" if baseline else "pending"
+    status = "baseline" if baseline else "pending"
     with connect() as con:
         cur = con.execute(
             """
@@ -243,6 +243,7 @@ def dashboard_data() -> dict[str, Any]:
                 "SELECT status, COUNT(*) AS count FROM disclosures GROUP BY status"
             )
         }
+        total = con.execute("SELECT COUNT(*) FROM disclosures").fetchone()[0]
         recent = [
             dict(row)
             for row in con.execute(
@@ -255,4 +256,12 @@ def dashboard_data() -> dict[str, Any]:
                 "SELECT * FROM events ORDER BY id DESC LIMIT 20"
             )
         ]
-    return {"counts": counts, "recent": recent, "events": events}
+    return {
+        "counts": counts,
+        "total": total,
+        "recent": recent,
+        "events": events,
+        "last_successful_poll": get_state("last_successful_poll", ""),
+        "last_error": get_state("codal_last_error", ""),
+        "cooldown_until_epoch": get_state("codal_cooldown_until_epoch", 0),
+    }
