@@ -49,6 +49,11 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(output.size, (480, 640))
         download.assert_called_once()
 
+    def test_tsetmc_pdf_download_host_is_allowed(self):
+        from dividend_watcher.media import _safe_codal_url
+        url = "https://cdn.tsetmc.com/api/Codal/GetAttachmentContentFileByTracingNoAndRowOrder/1657523/2"
+        self.assertEqual(_safe_codal_url(url), url)
+
     def test_apply_watermark_returns_valid_jpeg(self):
         result = apply_watermark(sample_png(), "اعلام زمان‌بندی پرداخت سود")
         with Image.open(io.BytesIO(result)) as output:
