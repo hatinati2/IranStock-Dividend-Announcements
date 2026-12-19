@@ -73,6 +73,9 @@ def initialize() -> None:
         defaults = {
             "telegram_bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
             "telegram_channel_id": os.environ.get("TELEGRAM_CHANNEL_ID", "").strip(),
+            "telegram_proxy": os.environ.get("TELEGRAM_PROXY", "").strip(),
+            "telegram_api_id": os.environ.get("TELEGRAM_API_ID", "").strip(),
+            "telegram_api_hash": os.environ.get("TELEGRAM_API_HASH", "").strip(),
             "watermark_text": os.environ.get(
                 "WATERMARK_TEXT", "اعلام زمان‌بندی پرداخت سود سهام"
             ).strip(),
@@ -103,6 +106,9 @@ def save_settings(values: dict[str, Any]) -> None:
     allowed = {
         "telegram_bot_token",
         "telegram_channel_id",
+        "telegram_proxy",
+        "telegram_api_id",
+        "telegram_api_hash",
         "watermark_text",
         "poll_interval_seconds",
         "letter_type_ids",
