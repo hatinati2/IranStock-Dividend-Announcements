@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -12,7 +11,14 @@ import jdatetime
 import requests
 
 CODAL_SEARCH_URL = "https://search.codal.ir/api/search/v2/q"
-N13_LETTER_TYPE = 30
+
+# Current verified types directly related to the schedule/payment of dividends.
+# Additional types can be added from the panel or CODAL_LETTER_TYPES env setting.
+DEFAULT_LETTER_TYPES = (30, 2225)
+LETTER_TYPE_LABELS = {
+    30: "ن-۱۳: زمان‌بندی پرداخت سود",
+    2225: "زمان‌بندی پرداخت سود سنوات گذشته",
+}
 
 
 class CodalRateLimitError(RuntimeError):
@@ -20,6 +26,32 @@ class CodalRateLimitError(RuntimeError):
         self.cooldown_seconds = max(60, int(cooldown_seconds))
         self.status_code = status_code
         super().__init__(f"Codal rate limited the request; cooldown={self.cooldown_seconds}s")
+
+
+def parse_letter_type_ids(value: Any = None) -> tuple[int, ...]:
+    """Parse configurable Codal LetterType IDs; default to the two dividend schedule types."""
+    if value is None or str(value).strip() == "":
+        return DEFAULT_LETTER_TYPES
+    if isinstance(value, (tuple, list, set)):
+        raw_items = value
+    else:
+        raw_items = str(value).replace("؛", ",").replace("،", ",").split(",")
+
+    parsed: list[int] = []
+    for item in raw_items:
+        text = str(item).strip()
+        if not text:
+            continue
+        if not text.isdigit():
+            raise ValueError(f"Invalid Codal LetterType ID: {text!r}")
+        number = int(text)
+        if number <= 0 or number > 100000:
+            raise ValueError(f"Codal LetterType ID is out of range: {number}")
+        if number not in parsed:
+            parsed.append(number)
+    if not parsed:
+        raise ValueError("At least one Codal LetterType ID must be configured")
+    return tuple(parsed)
 
 
 def field(data: dict[str, Any], *names: str, default: Any = "") -> Any:
@@ -72,9 +104,12 @@ def extract_letter_serial(report: dict[str, Any]) -> str:
     return ""
 
 
-def normalize_report(report: dict[str, Any]) -> dict[str, str] | None:
+def normalize_report(
+    report: dict[str, Any],
+    requested_letter_type: int,
+) -> dict[str, str] | None:
     raw_type = str(field(report, "LetterType", "letterType", default="") or "").strip()
-    if raw_type.isdigit() and int(raw_type) != N13_LETTER_TYPE:
+    if raw_type.isdigit() and int(raw_type) != int(requested_letter_type):
         return None
 
     serial = extract_letter_serial(report)
@@ -89,27 +124,26 @@ def normalize_report(report: dict[str, Any]) -> dict[str, str] | None:
         value = str(value or "").strip()
         return urljoin("https://www.codal.ir/", value) if value else ""
 
+    from urllib.parse import quote
+
     report_url = absolute(field(report, "Url", "url", default=""))
     if not report_url:
-        from urllib.parse import quote
         report_url = (
             "https://www.codal.ir/Reports/Decision.aspx?LetterSerial="
             + quote(serial, safe="")
-            + f"&rt=0&let={N13_LETTER_TYPE}&ct=0&ft=-1"
+            + f"&rt=0&let={requested_letter_type}&ct=0&ft=-1"
         )
 
     pdf_url = absolute(field(report, "PdfUrl", "PDFUrl", "pdfUrl", default=""))
     if not pdf_url:
-        from urllib.parse import quote
         pdf_url = (
             "https://www.codal.ir/DownloadFile.aspx?hs="
             + quote(serial, safe="")
-            + f"&ft=1005&let={N13_LETTER_TYPE}"
+            + f"&ft=1005&let={requested_letter_type}"
         )
 
     attachment_url = absolute(field(report, "AttachmentUrl", "attachmentUrl", default=""))
     if not attachment_url:
-        from urllib.parse import quote
         attachment_url = (
             "https://www.codal.ir/Reports/Attachment.aspx?LetterSerial="
             + quote(serial, safe="")
@@ -118,9 +152,13 @@ def normalize_report(report: dict[str, Any]) -> dict[str, str] | None:
     return {
         "tracing_no": tracing_no,
         "letter_serial": serial,
+        "letter_type": str(requested_letter_type),
+        "letter_type_label": LETTER_TYPE_LABELS.get(
+            int(requested_letter_type), f"نوع اطلاعیه {requested_letter_type}"
+        ),
         "symbol": str(field(report, "Symbol", "symbol", default="") or "").strip(),
         "company_name": str(field(report, "CompanyName", "company", default="") or "").strip(),
-        "title": str(field(report, "Title", "title", default="اطلاعیه زمان‌بندی پرداخت سود") or "").strip(),
+        "title": str(field(report, "Title", "title", default="اطلاعیه مرتبط با سود سهام") or "").strip(),
         "published_at": str(
             field(report, "PublishDateTime", "SentDateTime", "publishDateTime_Gregorian", default="") or ""
         ).strip(),
@@ -131,7 +169,7 @@ def normalize_report(report: dict[str, Any]) -> dict[str, str] | None:
 
 
 class CodalClient:
-    """Rate-limited all-market search for Codal issuer letter type N-13."""
+    """Rate-limited all-market search across configured Codal dividend-related types."""
 
     def __init__(
         self,
@@ -156,7 +194,7 @@ class CodalClient:
                 time.sleep(delay)
             self._last_request = time.monotonic()
 
-    def search_page(self, page: int = 1) -> list[dict[str, Any]]:
+    def search_page(self, letter_type: int, page: int = 1) -> dict[str, Any]:
         self._wait_turn()
         today = jdatetime.date.today().strftime("%Y/%m/%d")
         params = {
@@ -169,7 +207,7 @@ class CodalClient:
             "Consolidatable": "true",
             "IsNotAudited": "false",
             "Length": -1,
-            "LetterType": N13_LETTER_TYPE,
+            "LetterType": int(letter_type),
             "Mains": "true",
             "NotAudited": "true",
             "PageNumber": max(1, int(page)),
@@ -204,14 +242,46 @@ class CodalClient:
 
         try:
             payload = response.json()
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
             payload = _xml_search_payload(response.content)
 
-        letters = payload.get("Letters") if isinstance(payload, dict) else None
-        if not isinstance(letters, list):
+        if not isinstance(payload, dict) or not isinstance(payload.get("Letters"), list):
             try:
                 payload = _xml_search_payload(response.content)
-                letters = payload.get("Letters", [])
             except Exception as exc:
                 raise RuntimeError("Unexpected Codal search response format") from exc
-        return [item for item in letters if isinstance(item, dict)]
+
+        return {
+            "letters": [item for item in payload.get("Letters", []) if isinstance(item, dict)],
+            "total": int(str(payload.get("Total", "0") or "0").replace(",", "")),
+            "page": int(page),
+            "letter_type": int(letter_type),
+        }
+
+    def search_configured_types(
+        self,
+        letter_types: Any = None,
+        *,
+        pages_per_type: int = 1,
+    ) -> list[dict[str, str]]:
+        """Search each configured type and deduplicate by TracingNo."""
+        normalized_types = parse_letter_type_ids(letter_types)
+        results: dict[str, dict[str, str]] = {}
+        for letter_type in normalized_types:
+            for page in range(1, max(1, int(pages_per_type)) + 1):
+                payload = self.search_page(letter_type, page)
+                letters = payload["letters"]
+                if not letters:
+                    break
+                for item in letters:
+                    normalized = normalize_report(item, letter_type)
+                    if normalized:
+                        results.setdefault(normalized["tracing_no"], normalized)
+                total = payload["total"]
+                if total and page * len(letters) >= total:
+                    break
+        return sorted(
+            results.values(),
+            key=lambda item: item.get("published_at", ""),
+            reverse=True,
+        )
