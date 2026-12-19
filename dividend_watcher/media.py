@@ -89,15 +89,20 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
         width, height = image.size
         font_size = max(13, min(34, width // 38))
         has_arabic = _contains_arabic(watermark.strip())
-        font = _font(font_size, rtl=has_arabic)
         text = _shape_rtl(watermark.strip())
         overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
-        bbox = draw.textbbox((0, 0), text, font=font)
-        text_width = bbox[2] - bbox[0]
-        text_height = bbox[3] - bbox[1]
         pad_x = max(12, width // 60)
         pad_y = max(8, height // 100)
+        # Keep the whole watermark inside the image, including longer English text.
+        while True:
+            font = _font(font_size, rtl=has_arabic)
+            bbox = draw.textbbox((0, 0), text, font=font)
+            text_width = bbox[2] - bbox[0]
+            text_height = bbox[3] - bbox[1]
+            if text_width <= width - 2 * pad_x or font_size <= 9:
+                break
+            font_size -= 1
         x = max(pad_x - bbox[0], width - text_width - pad_x - bbox[0])
         y = max(pad_y, height - text_height - pad_y * 2)
         rect = (
@@ -116,46 +121,24 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
 
 
 def _image_candidates(session: requests.Session, attachment_url: str) -> list[bytes]:
+    """Accept an attachment URL only when it directly returns an image.
+
+    Codal's HTML attachment page can contain logos and UI images which are not
+    part of the dividend notice. The actual notice is fetched from pdf_url.
+    """
     if not attachment_url:
         return []
     try:
-        html, content_type = _download(session, attachment_url, max_bytes=8 * 1024 * 1024)
+        data, content_type = _download(session, attachment_url, max_bytes=12 * 1024 * 1024)
     except Exception:
         return []
-    if content_type.startswith("image/") or html[:8] == b"\x89PNG\r\n\x1a\n" or html[:3] == b"\xff\xd8\xff":
-        return [html]
-    if "html" not in content_type and not html.lstrip().startswith(b"<"):
-        return []
-
-    soup = BeautifulSoup(html, "html.parser")
-    candidates: list[str] = []
-    # Only explicit attachment links are eligible. Embedded <img> elements often
-    # refer to Codal UI logos/icons rather than the issuer's actual disclosure.
-    for node in soup.select("a[href]"):
-        raw = node.get("href") or ""
-        if not raw:
-            continue
-        candidate = urljoin(attachment_url, raw)
-        path = urlparse(candidate).path.lower()
-        filename = path.rsplit("/", 1)[-1].casefold()
-        if any(token in filename for token in ("logo", "icon", "banner", "captcha", "favicon")):
-            continue
-        if re.search(r"\.(png|jpe?g|webp|bmp)(?:$|/)", path):
-            candidates.append(candidate)
-
-    images: list[bytes] = []
-    seen: set[str] = set()
-    for candidate in candidates[:20]:
-        if candidate in seen:
-            continue
-        seen.add(candidate)
-        try:
-            data, mime = _download(session, candidate, max_bytes=12 * 1024 * 1024)
-            if mime.startswith("image/") or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff":
-                images.append(data)
-        except Exception:
-            continue
-    return images
+    is_image = (
+        content_type.startswith("image/")
+        or data[:8] == b"\x89PNG\r\n\x1a\n"
+        or data[:3] == b"\xff\xd8\xff"
+        or data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    )
+    return [data] if is_image else []
 
 
 def _render_pdf(pdf_bytes: bytes) -> list[bytes]:
@@ -225,7 +208,7 @@ def build_disclosure_images(
     report: dict[str, str],
     watermark: str,
 ) -> list[bytes]:
-    # If the Codal attachment page contains image files, preserve those originals.
+    # Use a direct image attachment only; HTML pages are ignored to avoid Codal UI logos.
     originals = _image_candidates(session, report.get("attachment_url", ""))
     if not originals:
         pdf_url = report.get("pdf_url", "")
