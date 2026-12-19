@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 APP_ROOT="/opt/iranstock-dividend/app"
-ENV_FILE="/opt/iranstock-dividend/.env"
+BASE_DIR="/opt/iranstock-dividend"
+ENV_FILE="$BASE_DIR/.env"
 
 if [[ ! -r "$ENV_FILE" ]]; then
   echo "Missing environment file: $ENV_FILE" >&2
@@ -15,7 +16,7 @@ source "$ENV_FILE"
 set +a
 
 cd "$APP_ROOT"
-exec "$APP_ROOT/../venv/bin/gunicorn" \
+exec "$BASE_DIR/venv/bin/gunicorn" \
   --bind "\${APP_HOST:-0.0.0.0}:\${APP_PORT:-8090}" \
   --workers 1 \
   --threads 4 \
