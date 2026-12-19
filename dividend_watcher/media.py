@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 MAX_DOWNLOAD_BYTES = 40 * 1024 * 1024
 MAX_PDF_PAGES = 35
-ALLOWED_HOSTS = {"codal.ir", "www.codal.ir", "search.codal.ir", "excel.codal.ir"}
+ALLOWED_HOSTS = {"codal.ir", "www.codal.ir", "search.codal.ir", "excel.codal.ir", "cdn.tsetmc.com"}
 
 
 def _safe_codal_url(url: str) -> str:
