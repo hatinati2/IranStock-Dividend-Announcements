@@ -31,7 +31,7 @@ def _caption(report: dict[str, str]) -> str:
     lines.extend(
         [
             f"زمان انتشار: {report.get('published_at') or 'نامشخص'}",
-            f"نوع اطلاعیه: {report.get('letter_type_label') or report.get('letter_type') or 'نامشخص'}",
+            f"نوع اطلاعیه: {report.get('letter_type') or 'نامشخص'}",
             f"عنوان: {report.get('title') or 'اطلاعیه جدید'}",
             f"لینک کدال: {report.get('report_url') or ''}",
         ]
@@ -101,7 +101,22 @@ def _poll_once(client: CodalClient) -> None:
 def worker_loop() -> None:
     db.initialize()
     session = requests.Session()
-    client = CodalClient(session=session)
+    try:
+        min_interval = float(os.environ.get("CODAL_MIN_REQUEST_INTERVAL", "2.5"))
+    except ValueError:
+        min_interval = 2.5
+    try:
+        default_cooldown = int(os.environ.get("CODAL_DEFAULT_COOLDOWN_SECONDS", "1800"))
+    except ValueError:
+        default_cooldown = 1800
+    client = CodalClient(
+        session=session,
+        min_request_interval=min_interval,
+        default_cooldown_seconds=default_cooldown,
+        search_url=os.environ.get(
+            "CODAL_SEARCH_URL", "https://search.codal.ir/api/search/v2/q"
+        ),
+    )
     cooldown_until = float(db.get_state("codal_cooldown_until_epoch", 0) or 0)
 
     while not _stop_event.is_set():
@@ -111,7 +126,6 @@ def worker_loop() -> None:
             if cooldown_until > time.time():
                 remaining = max(1, int(cooldown_until - time.time()))
                 db.set_state("codal_last_error", f"HTTP 429 cooldown; {remaining}s remaining")
-                db.log_event("WARNING", "codal_cooldown_active", f"remaining_seconds={remaining}")
             else:
                 _poll_once(client)
                 cooldown_until = 0
