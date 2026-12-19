@@ -55,9 +55,12 @@ def _parse_published_at(value: str) -> datetime | None:
                 parsed = jdatetime.datetime(
                     year, month, day, hour, minute, second, microsecond
                 ).togregorian()
-            else:
+                return parsed.replace(tzinfo=_TEHRAN_TZ)
+            try:
+                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            except ValueError:
                 parsed = datetime(year, month, day, hour, minute, second, microsecond)
-            return parsed.replace(tzinfo=_TEHRAN_TZ)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=_TEHRAN_TZ)
         except (ValueError, OverflowError):
             return None
 
