@@ -72,7 +72,7 @@ echo
 echo "[1/6] نصب پیش‌نیازهای پایه..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends git python3 python3-venv python3-pip fonts-noto-core
+apt-get install -y --no-install-recommends git curl ca-certificates tar python3 python3-venv python3-pip fonts-noto-core
 
 echo
 echo "[2/6] آماده‌سازی کاربر و پوشه مستقل..."
@@ -91,6 +91,10 @@ elif [[ -e "$APP_DIR" ]]; then
 else
   git clone --branch main "$REPO_URL" "$APP_DIR"
 fi
+
+echo
+echo "[3.5/6] نصب موتورهای مستقل ارتباط تلگرام..."
+bash "$APP_DIR/install_proxy_engines.sh"
 
 chown -R iranstock:iranstock "$APP_DIR"
 
@@ -130,6 +134,11 @@ POLL_INTERVAL_SECONDS=90
 
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHANNEL_ID=
+TELEGRAM_PROXY=
+TELEGRAM_API_ID=
+TELEGRAM_API_HASH=
+SING_BOX_PATH=$BASE_DIR/bin/sing-box
+XRAY_PATH=$BASE_DIR/bin/xray
 WATERMARK_TEXT='اعلام زمان‌بندی پرداخت سود سهام'
 EOF
 chmod 0640 "$ENV_FILE"
