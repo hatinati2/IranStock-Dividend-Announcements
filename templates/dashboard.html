@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>پنل زمان‌بندی پرداخت سود</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#182230;font-family:Tahoma,Arial,sans-serif}
+    .wrap{max-width:1180px;margin:0 auto;padding:24px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    h1{font-size:23px;margin:0 0 6px}.muted{color:#667085;font-size:13px;line-height:1.8}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0}
+    .card{background:white;border:1px solid #e3e8ef;border-radius:15px;padding:18px}
+    .count{font-size:27px;font-weight:bold;margin-top:8px}
+    .cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:14px}
+    label{display:block;font-size:13px;margin:14px 0 7px}input{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:9px;font:inherit}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}button{border:0;border-radius:9px;padding:11px 16px;background:#1d4ed8;color:#fff;font:inherit;cursor:pointer}
+    button.secondary{background:#e8eef8;color:#1d2939}button.danger{background:#b42318}
+    table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:right;padding:10px 7px;border-bottom:1px solid #eaecf0;vertical-align:top}
+    th{color:#667085;font-weight:600}.status{border-radius:20px;padding:4px 8px;background:#f2f4f7;white-space:nowrap}
+    a{color:#175cd3;text-decoration:none}.flash{padding:11px;border-radius:10px;margin:12px 0;background:#ecfdf3;color:#027a48;font-size:13px}.flash.error{background:#fef3f2;color:#b42318}
+    .actions{display:flex;align-items:center;gap:8px}.hint{font-size:12px;color:#667085;line-height:1.8}
+    @media(max-width:820px){.cols{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div>
+        <h1>اعلام زمان‌بندی پرداخت سود سهام</h1>
+        <div class="muted">پنل مستقل پایش اطلاعیه‌های مرتبط با پرداخت سود در کدال</div>
+      </div>
+      <form method="post" action="{{ url_for('panel.logout') }}">
+        <input type="hidden" name="csrf" value="{{ session.get('csrf','') }}">
+        <button class="secondary" type="submit">خروج</button>
+      </form>
+    </header>
+
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="flash {{ 'error' if category == 'error' else '' }}">{{ message }}</div>
+    {% endfor %}
+
+    <section class="grid">
+      <div class="card"><div class="muted">در انتظار ارسال</div><div class="count">{{ data.counts.get('pending',0) }}</div></div>
+      <div class="card"><div class="muted">ارسال‌شده</div><div class="count">{{ data.counts.get('sent',0) }}</div></div>
+      <div class="card"><div class="muted">کل اطلاعیه‌های ثبت‌شده</div><div class="count">{{ data.recent|length if data.recent else 0 }}</div></div>
+      <div class="card"><div class="muted">آخرین بررسی موفق کدال</div><div class="hint">{{ '' if not settings.get('last_successful_poll') else settings.get('last_successful_poll') }}</div></div>
+    </section>
+
+    <section class="cols">
+      <div class="card">
+        <h2 style="font-size:17px;margin-top:0">تنظیمات دریافت و ارسال</h2>
+        <form method="post" action="{{ url_for('panel.save_panel_settings') }}">
+          <input type="hidden" name="csrf" value="{{ session.get('csrf','') }}">
+          <label>توکن ربات تلگرام</label>
+          <input name="telegram_bot_token" type="password" autocomplete="new-password" placeholder="{{ 'برای حفظ توکن فعلی خالی بگذارید' if settings.get('telegram_bot_token') else 'توکن ربات' }}">
+          <label>آیدی کانال مقصد</label>
+          <input name="telegram_channel_id" value="{{ settings.get('telegram_channel_id','') }}" placeholder="@YourDividendChannel">
+          <label>شناسه انواع اطلاعیه کدال (با کاما جدا کنید)</label>
+          <input name="letter_type_ids" value="{{ settings.get('letter_type_ids','30,2225') }}" required>
+          <div class="hint">پیش‌فرض: ۳۰ (ن-۱۳) و ۲۲۲۵ (زمان‌بندی سود سنوات گذشته). شناسه‌های دیگر پس از راستی‌آزمایی قابل افزودن هستند.</div>
+          <div class="row">
+            <div><label>فاصله بررسی (ثانیه)</label><input name="poll_interval_seconds" type="number" min="30" max="3600" value="{{ settings.get('poll_interval_seconds','90') }}"></div>
+            <div><label>تعداد صفحات هر نوع</label><input name="pages_per_type" type="number" min="1" max="20" value="{{ settings.get('pages_per_type','1') }}"></div>
+          </div>
+          <label>متن واترمارک</label>
+          <input name="watermark_text" value="{{ settings.get('watermark_text','اعلام زمان‌بندی پرداخت سود سهام') }}">
+          <p class="hint">پنل از API مستقیم HTTP روی IP و پورت خودش اجرا می‌شود. هیچ وب‌سرور واسطی استفاده نمی‌شود.</p>
+          <button type="submit">ذخیره تنظیمات</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:17px;margin-top:0">رخدادهای اخیر</h2>
+        {% if data.events %}
+          {% for event in data.events %}
+            <div style="padding:10px 0;border-bottom:1px solid #eaecf0">
+              <strong style="font-size:12px">{{ event.event }}</strong>
+              <div class="hint">{{ event.created_at }}</div>
+              <div class="hint">{{ event.details }}</div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <p class="muted">هنوز رخدادی ثبت نشده است.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:14px">
+      <h2 style="font-size:17px;margin-top:0">آخرین اطلاعیه‌ها</h2>
+      {% if data.recent %}
+        <div style="overflow:auto">
+          <table>
+            <thead><tr><th>نماد</th><th>نوع</th><th>عنوان</th><th>انتشار</th><th>وضعیت</th><th>لینک</th></tr></thead>
+            <tbody>
+              {% for item in data.recent %}
+                <tr>
+                  <td>{{ item.symbol }}</td><td>{{ item.letter_type }}</td><td>{{ item.title }}</td>
+                  <td>{{ item.published_at }}</td><td><span class="status">{{ item.status }}</span></td>
+                  <td><a href="{{ item.report_url }}" target="_blank" rel="noopener">کدال</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">هنوز اطلاعیه‌ای ثبت نشده است.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
