@@ -87,7 +87,7 @@ def apply_watermark(image_bytes: bytes, watermark: str) -> bytes:
 
     if watermark.strip():
         width, height = image.size
-        font_size = max(13, min(34, width // 38))
+        # Larger watermark baseline; the fit loop below still keeps it within the image.\n        font_size = max(18, min(52, width // 26))
         has_arabic = _contains_arabic(watermark.strip())
         text = _shape_rtl(watermark.strip())
         overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
