@@ -59,6 +59,19 @@ The panel searches all issuers for configured filing types. It detects Codal ima
 
 The Telegram bot must be an administrator of the destination channel with permission to post messages.
 
+## Telegram connectivity and proxy support
+
+The dividend panel includes the same Telegram proxy connection families as the IranStock-Watcher panel:
+
+- Direct connection, HTTP/HTTPS proxy, SOCKS4/SOCKS5/SOCKS5h, and Telegram `t.me/socks` links.
+- VLESS, VMess, Trojan, Shadowsocks, TUIC, and Hysteria2 links through a private local sing-box SOCKS bridge.
+- VLESS XHTTP/SplitHTTP links through a private local Xray-core SOCKS bridge.
+- MTProxy links through MTProto; this mode requires Telegram API ID and API Hash in addition to the bot token. FakeTLS MTProxy secrets are supported.
+
+The installation script downloads dedicated sing-box and Xray binaries into `/opt/iranstock-dividend/bin`. They are not installed over system-wide binaries and do not replace or restart the engines used by IranStock-Watcher. Runtime configuration and logs are kept under `/opt/iranstock-dividend/data/telegram-proxy`; no proxy daemon or additional systemd service is installed.
+
+Enter the proxy URL or share link in the Telegram proxy field. Leave it empty for a direct connection. For MTProxy, also enter API ID and API Hash. The API Hash field is masked and leaving it empty preserves the saved value. Use the panel's **آزمایش ارسال تصویر به تلگرام** action to test channel permissions, connectivity, and watermark rendering.
+
 ## Initial baseline
 
 On first startup, the most recent configured search pages are saved as a baseline without being posted. This avoids flooding the channel with old reports at initial installation. New disclosures discovered after that baseline are queued for delivery.
