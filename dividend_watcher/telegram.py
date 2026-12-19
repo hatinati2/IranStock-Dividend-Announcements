@@ -20,7 +20,14 @@ class TelegramClient:
 
     def _post(self, method: str, *, data=None, files=None) -> dict:
         url = f"https://api.telegram.org/bot{self.bot_token}/{method}"
-        response = self.session.post(url, data=data, files=files, timeout=(15, 90))
+        try:
+            response = self.session.post(url, data=data, files=files, timeout=(15, 90))
+        except requests.RequestException as exc:
+            # requests exceptions include the full Bot API URL, which contains
+            # the secret token. Never propagate or log that URL.
+            raise TelegramDeliveryError(
+                f"Unable to connect to Telegram Bot API ({type(exc).__name__})"
+            ) from None
         try:
             payload = response.json()
         except ValueError as exc:
