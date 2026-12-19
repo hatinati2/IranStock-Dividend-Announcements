@@ -153,6 +153,49 @@ class CodalFailoverTests(unittest.TestCase):
         self.assertEqual(classify_tsetmc_dividend_type("پرداخت سود سهام سنوات گذشته"), 2225)
         self.assertIsNone(classify_tsetmc_dividend_type("افشای اطلاعات بااهمیت"))
 
+    def test_tsetmc_resubmission_is_excluded(self):
+        self.assertIsNone(
+            classify_tsetmc_dividend_type("ارسال مجدد زمان‌بندی پرداخت سود دوره سالانه")
+        )
+
+    def test_direct_codal_resubmission_is_excluded(self):
+        report = {
+            "TracingNo": 123456,
+            "LetterType": 30,
+            "Url": "/Reports/Decision.aspx?LetterSerial=ABC",
+            "Title": "ارسال مجدد زمان‌بندی پرداخت سود",
+        }
+        self.assertIsNone(normalize_report(report, 30))
+
+    def test_pdf_attachment_is_preferred_over_matching_image(self):
+        session = SequenceSession([
+            SequenceResponse(payload={"fileAttachment": [
+                {
+                    "fileExtension": "png",
+                    "fileName": "زمان‌بندی پرداخت سود.png",
+                    "rowOrder": 1,
+                },
+                {
+                    "fileExtension": "pdf",
+                    "fileName": "گزارش اصلی.pdf",
+                    "rowOrder": 2,
+                },
+            ]})
+        ])
+        client = CodalClient(session=session, min_request_interval=1)
+        url = client._attachment_url("1657523", "", "زمان‌بندی پرداخت سود")
+        self.assertTrue(url.endswith("/1657523/2"))
+
+    def test_pdf_extension_can_be_inferred_from_filename(self):
+        session = SequenceSession([
+            SequenceResponse(payload={"fileAttachment": [
+                {"fileName": "report.PDF", "rowOrder": 3},
+            ]})
+        ])
+        client = CodalClient(session=session, min_request_interval=1)
+        url = client._attachment_url("1657523", "", "گزارش")
+        self.assertTrue(url.endswith("/1657523/3"))
+
     def test_skips_primary_during_saved_cooldown(self):
         sample = {
             "tracingNo": "1657523", "symbol": "اسیاتک",
