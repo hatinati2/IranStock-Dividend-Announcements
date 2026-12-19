@@ -188,6 +188,23 @@ def add_disclosure(report: dict[str, Any], *, baseline: bool = False) -> bool:
         return cur.rowcount > 0
 
 
+def get_known_symbols(limit: int = 30) -> list[str]:
+    """Return recently observed issuer symbols for the final TSETMC by-symbol fallback."""
+    with connect() as con:
+        rows = con.execute(
+            """
+            SELECT symbol, MAX(created_at) AS latest_seen
+            FROM disclosures
+            WHERE symbol IS NOT NULL AND TRIM(symbol) <> ''
+            GROUP BY symbol
+            ORDER BY latest_seen DESC
+            LIMIT ?
+            """,
+            (max(1, min(100, int(limit))),),
+        ).fetchall()
+    return [str(row["symbol"]).strip() for row in rows if str(row["symbol"] or "").strip()]
+
+
 def disclosure_exists(tracing_no: str) -> bool:
     with connect() as con:
         row = con.execute(
